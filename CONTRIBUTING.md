@@ -33,7 +33,7 @@ twine check dist\*
 pip-audit
 ```
 
-When the first check fails, it prints the command that regenerates the contract as CI runs it, `uv run python scripts/generate_openapi.py`; in the environment above, the same command is `python scripts/generate_openapi.py`.
+When the first check fails, it prints the command that regenerates the contract, `uv run python scripts/generate_openapi.py`. That is the command for uv, the tool CI uses; in the environment above, the same command is `python scripts/generate_openapi.py`.
 
 Do not commit virtual environments, generated results, database volumes, credentials, or local environment files.
 
