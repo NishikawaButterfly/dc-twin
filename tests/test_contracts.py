@@ -198,6 +198,17 @@ class OpenApiContractTests(unittest.TestCase):
             ["-" + title.replace('",\n', '\\xe9",\n'), "+" + title],
             [NOT_UTF8, ESCAPES],
         )
+        # The lowest and the highest such byte, after an em dash, which calls for the lines in
+        # ASCII. The bytes read there as they do in the diff.
+        edges = title.encode().replace(b'",\n', "\u2014".encode() + b'\x80\xff",\n')
+        status, lines = self.check_edited_contract(self.with_title_line(edges))
+        self.assert_reported_as_diff(
+            status,
+            lines,
+            ["-" + title.replace('",\n', '\u2014\\x80\\xff",\n'), "+" + title],
+            [NOT_UTF8, ESCAPES],
+            ["-" + title.replace('",\n', '\\u2014\\x80\\xff",\n'), "+" + title],
+        )
 
     def test_check_splits_its_diff_at_line_feeds_only(self) -> None:
         title = title_line(TITLE)
@@ -254,6 +265,7 @@ class OpenApiContractTests(unittest.TestCase):
             "\u2029": "\\u2029",
             "\u202e": "\\u202e",
             "\u3000": "\\u3000",
+            "\uffff": "\\uffff",
             "\U000e0001": "\\U000e0001",
         }
         for character, escape in shown.items():
@@ -262,11 +274,12 @@ class OpenApiContractTests(unittest.TestCase):
             )
 
     def test_check_shows_printable_characters_outside_ascii_as_they_are(self) -> None:
-        # An em dash, a multiplication sign and a capital sigma, as docs/user-guide/ uses them.
+        # An em dash, a multiplication sign and a capital sigma, as docs/user-guide/ uses them,
+        # and an emoji, whose code point is above U+FFFF.
         title = title_line(TITLE)
         self.assert_shown_again_in_ascii(
-            title.replace('",\n', ' \u2014 2 \u00d7 \u03a3",\n'),
-            title.replace('",\n', ' \\u2014 2 \\u00d7 \\u03a3",\n'),
+            title.replace('",\n', ' \u2014 2 \u00d7 \u03a3 \U0001f600",\n'),
+            title.replace('",\n', ' \\u2014 2 \\u00d7 \\u03a3 \\U0001f600",\n'),
         )
 
     def test_check_tells_apart_changed_lines_that_look_alike(self) -> None:
