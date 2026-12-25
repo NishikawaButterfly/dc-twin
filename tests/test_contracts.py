@@ -37,6 +37,11 @@ ESCAPES = (
     "The diff shows a backslash as \\\\, a space at the end of a line as \\u0020, and a"
     " character that is not printable as \\uNNNN, or \\UNNNNNNNN above U+FFFF.\n"
 )
+IN_ASCII = (
+    "The changed lines again in ASCII, with a backslash as \\\\, a space at the end of a line"
+    " as \\u0020, and a character outside printable ASCII as \\uNNNN, or \\UNNNNNNNN above"
+    " U+FFFF:\n"
+)
 REGENERATE = "Regenerate it with: uv run python scripts/generate_openapi.py\n"
 
 
@@ -220,9 +225,40 @@ class OpenApiContractTests(unittest.TestCase):
 
     def test_check_shows_printable_characters_outside_ascii_as_they_are(self) -> None:
         # An em dash, a multiplication sign and a capital sigma, as docs/user-guide/ uses them.
-        edited = title_line(app.title + " \u2014 2 \u00d7 \u03a3")
-        status, lines = self.check_edited_contract(self.with_title_line(edited.encode()))
-        self.assert_reported_as_diff(status, lines, ["-" + edited, "+" + title_line(app.title)])
+        title = title_line(app.title)
+        self.assert_shown_again_in_ascii(
+            title.replace('",\n', ' \u2014 2 \u00d7 \u03a3",\n'),
+            title.replace('",\n', ' \\u2014 2 \\u00d7 \\u03a3",\n'),
+        )
+
+    def test_check_tells_apart_changed_lines_that_look_alike(self) -> None:
+        title = title_line(app.title)
+        # A Cyrillic a in place of each Latin one.
+        self.assert_shown_again_in_ascii(
+            title.replace("a", "\u0430"), title.replace("a", "\\u0430")
+        )
+        # A variation selector after the title, which draws nothing.
+        self.assert_shown_again_in_ascii(
+            title.replace('",\n', '\ufe0f",\n'), title.replace('",\n', '\\ufe0f",\n')
+        )
+
+    def test_check_tells_a_json_escape_from_a_character_stderr_cannot_encode(self) -> None:
+        # Redirected on Windows, stderr can have a code page without a capital sigma, such as
+        # 1252. Python then writes the character as \u03a3, which is also how JSON escapes it.
+        document = copy.deepcopy(app.openapi())
+        document["info"]["title"] = "\u03a3"
+        with mock.patch.object(app, "openapi", return_value=document):
+            status, lines = self.check_edited_contract(
+                lambda generated: generated.replace("\u03a3".encode(), b"\\u03a3"),
+                encoding="cp1252",
+            )
+        shown = '    "title": "\\u03a3",\n'
+        self.assert_reported_as_diff(
+            status,
+            lines,
+            ["-" + shown, "+" + shown],
+            in_ascii=["-" + shown.replace("\\", "\\\\"), "+" + shown],
+        )
 
     def test_check_shows_json_escapes_as_they_are(self) -> None:
         # Quotes and a line feed in a string, as a description may hold them.
@@ -277,7 +313,17 @@ class OpenApiContractTests(unittest.TestCase):
             status, lines, ["-" + shown, "+" + title_line(app.title)], [ESCAPES]
         )
 
-    def check_edited_contract(self, edit: Callable[[bytes], bytes]) -> tuple[object, list[str]]:
+    def assert_shown_again_in_ascii(self, edited: str, again: str) -> None:
+        """Check a contract whose title line reads `edited`: a plain diff, then `again` in ASCII."""
+        title = title_line(app.title)
+        status, lines = self.check_edited_contract(self.with_title_line(edited.encode()))
+        self.assert_reported_as_diff(
+            status, lines, ["-" + edited, "+" + title], in_ascii=["-" + again, "+" + title]
+        )
+
+    def check_edited_contract(
+        self, edit: Callable[[bytes], bytes], encoding: str = "utf-8"
+    ) -> tuple[object, list[str]]:
         """Generate the contract in a scratch tree, edit its bytes, and check it as CI does."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -290,11 +336,16 @@ class OpenApiContractTests(unittest.TestCase):
             edited = edit(generated)
             self.assertNotEqual(edited, generated)
             target.write_bytes(edited)
-            status, output = self.run_generator(script, "--check")
+            status, output = self.run_generator(script, "--check", encoding=encoding)
         return status, lines_of(output)
 
     def assert_reported_as_diff(
-        self, status: object, lines: list[str], changes: list[str], notes: Sequence[str] = ()
+        self,
+        status: object,
+        lines: list[str],
+        changes: list[str],
+        notes: Sequence[str] = (),
+        in_ascii: Sequence[str] = (),
     ) -> None:
         self.assertEqual(status, 1)
         header = [
@@ -304,21 +355,31 @@ class OpenApiContractTests(unittest.TestCase):
             f"+++ {CONTRACT.as_posix()} (generated)\n",
         ]
         self.assertEqual(lines[: len(header)], header)
-        hunk = lines[len(header) : -1]
+        closing = [IN_ASCII, *in_ascii, REGENERATE] if in_ascii else [REGENERATE]
+        self.assertEqual(lines[-len(closing) :], closing)
+        hunk = lines[len(header) : -len(closing)]
         self.assertTrue(hunk[0].startswith("@@ "))
         self.assertEqual([line for line in hunk[1:] if not line.startswith(" ")], changes)
-        self.assertEqual(lines[-1], REGENERATE)
 
-    def run_generator(self, script: Path, *arguments: str) -> tuple[object, str]:
-        """Run a copy of the generator as a script; return its exit status and stderr."""
-        errors = io.StringIO()
+    def run_generator(
+        self, script: Path, *arguments: str, encoding: str = "utf-8"
+    ) -> tuple[object, str]:
+        """Run a copy of the generator as a script; return its exit status and stderr.
+
+        The stream that stands in for stderr writes a character that its encoding lacks as
+        an escape, as sys.stderr does.
+        """
+        errors = io.TextIOWrapper(
+            io.BytesIO(), encoding=encoding, errors="backslashreplace", newline="\n"
+        )
         with (
             mock.patch.object(sys, "argv", [str(script), *arguments]),
             contextlib.redirect_stderr(errors),
             self.assertRaises(SystemExit) as raised,
         ):
             runpy.run_path(str(script), run_name="__main__")
-        return raised.exception.code, errors.getvalue()
+        errors.seek(0)
+        return raised.exception.code, errors.read()
 
 
 if __name__ == "__main__":
