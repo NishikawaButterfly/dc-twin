@@ -178,6 +178,10 @@ class OpenApiContractTests(unittest.TestCase):
     def test_check_escapes_a_no_break_space(self) -> None:
         title = title_line(app.title)
         self.assert_shown_escaped(title.replace(": ", ":\u00a0"), title.replace(": ", ":\\u00a0"))
+        # At the end of a line, where a space reads \u0020, it keeps its own escape.
+        self.assert_shown_escaped(
+            title.replace(",\n", ",\u00a0\n"), title.replace(",\n", ",\\u00a0\n")
+        )
 
     def test_check_escapes_a_zero_width_space(self) -> None:
         title = title_line(app.title)
@@ -276,17 +280,34 @@ class OpenApiContractTests(unittest.TestCase):
             title.replace('",\n', '\\\\u00a0\\u00a0",\n'),
         )
 
+    def test_check_reports_several_edits_in_one_escaped_diff(self) -> None:
+        # After the title, an em dash and a no-break space; after the comma, two spaces; and no
+        # final newline. The em dash is printable, so only the lines in ASCII escape it.
+        title = title_line(app.title)
+        edit_title = self.with_title_line(title.replace('",\n', '\u2014\u00a0",  \n').encode())
+        status, lines = self.check_edited_contract(lambda generated: edit_title(generated)[:-1])
+        shown = title.replace('",\n', '\u2014\\u00a0",\\u0020\\u0020\n')
+        last = ["-}\n", "\\ No newline at end of file\n", "+}\n"]
+        self.assert_reported_as_diff(
+            status,
+            lines,
+            ["-" + shown, "+" + title, *last],
+            [ESCAPES],
+            ["-" + shown.replace("\u2014", "\\u2014"), "+" + title, *last],
+        )
+
     def test_check_escapes_every_line_its_diff_shows(self) -> None:
         # The document the API generates is ASCII, so this calls the script's description
         # of a difference on made-up texts, in which an unchanged line holds a no-break space.
+        # The em dash next to it stays as it is, and no changed line calls for lines in ASCII.
         describe = runpy.run_path(str(ROOT / GENERATOR))["describe_difference"]
-        generated = '{\n  "a": "x\u00a0y",\n  "b": 2\n}\n'
+        generated = '{\n  "a": "x\u2014\u00a0y",\n  "b": 2\n}\n'
         committed = generated.replace('"b": 2', '"b": 1').encode()
         self.assertEqual(
             describe(committed, generated, "made-up.json"),
             ESCAPES
             + "--- made-up.json (committed)\n+++ made-up.json (generated)\n@@ -1,4 +1,4 @@\n"
-            + ' {\n   "a": "x\\u00a0y",\n-  "b": 1\n+  "b": 2\n }\n',
+            + ' {\n   "a": "x\u2014\\u00a0y",\n-  "b": 1\n+  "b": 2\n }\n',
         )
 
     def test_check_reports_a_missing_contract(self) -> None:
@@ -357,9 +378,9 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertEqual(lines[: len(header)], header)
         closing = [IN_ASCII, *in_ascii, REGENERATE] if in_ascii else [REGENERATE]
         self.assertEqual(lines[-len(closing) :], closing)
-        hunk = lines[len(header) : -len(closing)]
-        self.assertTrue(hunk[0].startswith("@@ "))
-        self.assertEqual([line for line in hunk[1:] if not line.startswith(" ")], changes)
+        hunks = lines[len(header) : -len(closing)]
+        self.assertTrue(hunks[0].startswith("@@ "))
+        self.assertEqual([line for line in hunks if not line.startswith(("@@ ", " "))], changes)
 
     def run_generator(
         self, script: Path, *arguments: str, encoding: str = "utf-8"
