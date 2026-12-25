@@ -43,6 +43,21 @@ IN_ASCII = (
     " U+FFFF:\n"
 )
 REGENERATE = "Regenerate it with: uv run python scripts/generate_openapi.py\n"
+# The title of the made-up document: ASCII, with nothing in it that JSON escapes.
+TITLE = "a made-up title"
+
+
+def made_up_document(title: str) -> dict[str, object]:
+    """The document of the tests that edit a contract, so that they do not depend on the API's.
+
+    Its paths keep the title line and the last line apart: a diff that changes both has two
+    hunks.
+    """
+    return {
+        "info": {"description": "Made up.", "title": title, "version": "0.1.0"},
+        "openapi": "3.1.0",
+        "paths": {f"/made-up/{number}": {} for number in range(1, 10)},
+    }
 
 
 def copy_generator(root: Path) -> Path:
@@ -52,14 +67,19 @@ def copy_generator(root: Path) -> Path:
     return script
 
 
-def title_line(title: str) -> str:
-    """The line of the contract that gives the API title, as the generator writes it."""
-    return f'    "title": {json.dumps(title, ensure_ascii=False)},\n'
+def title_line(title: str, *, ensure_ascii: bool = False) -> str:
+    """The line of the title as the generator writes it, or in ASCII as canonical() does."""
+    return f'    "title": {json.dumps(title, ensure_ascii=ensure_ascii)},\n'
 
 
 def lines_of(text: str) -> list[str]:
     """Split at LF only, keeping it: str.splitlines() also splits at U+2028 and others."""
     return io.StringIO(text, newline="\n").readlines()
+
+
+def rendered(document: object) -> str:
+    """A document as the generator writes it: JSON with sorted keys, indented, not only ASCII."""
+    return json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
 def canonical(document: object) -> str:
@@ -70,7 +90,7 @@ def canonical(document: object) -> str:
 @unittest.skipUnless(HAS_API, "FastAPI test dependencies are not installed")
 class OpenApiContractTests(unittest.TestCase):
     def test_committed_openapi_matches_its_generator(self) -> None:
-        generated = json.dumps(app.openapi(), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        generated = rendered(app.openapi())
         committed = (ROOT / CONTRACT).read_bytes()
         if committed != generated.encode():
             # The verdict is this test's own; the script only words the difference.
@@ -112,13 +132,27 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertTrue(lines[len(header)].startswith("@@ "))
         self.assertEqual(
             [line for line in lines[len(header) + 1 :] if not line.startswith(" ")],
-            ["-" + title_line(app.title), "+" + title_line(app.title[:-1])],
+            [
+                "-" + title_line(app.title, ensure_ascii=True),
+                "+" + title_line(app.title[:-1], ensure_ascii=True),
+            ],
         )
 
+    def test_generator_rewrites_a_stale_contract(self) -> None:
+        # The tests that edit a contract use a made-up document; this one, the API's own.
+        with tempfile.TemporaryDirectory() as directory:
+            script = copy_generator(Path(directory))
+            target = Path(directory) / CONTRACT
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"{}\n")
+            self.assertEqual(self.run_generator(script), (0, ""))
+            self.assertEqual(target.read_bytes(), rendered(app.openapi()).encode())
+            self.assertEqual(self.run_generator(script, "--check"), (0, ""))
+
     def test_check_reports_a_one_character_title_edit_as_a_unified_diff(self) -> None:
-        shortened = title_line(app.title[:-1])
+        shortened = title_line(TITLE[:-1])
         status, lines = self.check_edited_contract(self.with_title_line(shortened.encode()))
-        self.assert_reported_as_diff(status, lines, ["-" + shortened, "+" + title_line(app.title)])
+        self.assert_reported_as_diff(status, lines, ["-" + shortened, "+" + title_line(TITLE)])
 
     def test_check_marks_a_missing_final_newline_in_its_diff(self) -> None:
         status, lines = self.check_edited_contract(lambda generated: generated[:-1])
@@ -155,7 +189,7 @@ class OpenApiContractTests(unittest.TestCase):
         )
 
     def test_check_shows_bytes_that_are_not_utf8_as_escapes(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         latin1 = title.encode().replace(b'",\n', b'\xe9",\n')
         status, lines = self.check_edited_contract(self.with_title_line(latin1))
         self.assert_reported_as_diff(
@@ -166,17 +200,17 @@ class OpenApiContractTests(unittest.TestCase):
         )
 
     def test_check_splits_its_diff_at_line_feeds_only(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(
             title.replace('",\n', '\u2028",\n'), title.replace('",\n', '\\u2028",\n')
         )
 
     def test_check_escapes_a_space_at_the_end_of_a_line(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(title.replace(",\n", ", \n"), title.replace(",\n", ",\\u0020\n"))
 
     def test_check_escapes_a_no_break_space(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(title.replace(": ", ":\u00a0"), title.replace(": ", ":\\u00a0"))
         # At the end of a line, where a space reads \u0020, it keeps its own escape.
         self.assert_shown_escaped(
@@ -184,19 +218,19 @@ class OpenApiContractTests(unittest.TestCase):
         )
 
     def test_check_escapes_a_zero_width_space(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(
             title.replace('",\n', '\u200b",\n'), title.replace('",\n', '\\u200b",\n')
         )
 
     def test_check_escapes_a_byte_order_mark_inside_a_line(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(
             title.replace('",\n', '\ufeff",\n'), title.replace('",\n', '\\ufeff",\n')
         )
 
     def test_check_escapes_a_nul_byte(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(
             title.replace('",\n', '\x00",\n'), title.replace('",\n', '\\u0000",\n')
         )
@@ -211,7 +245,7 @@ class OpenApiContractTests(unittest.TestCase):
         )
 
     def test_check_escapes_other_characters_that_are_not_printable(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         shown = {
             "\t": "\\u0009",
             "\x0c": "\\u000c",
@@ -229,14 +263,14 @@ class OpenApiContractTests(unittest.TestCase):
 
     def test_check_shows_printable_characters_outside_ascii_as_they_are(self) -> None:
         # An em dash, a multiplication sign and a capital sigma, as docs/user-guide/ uses them.
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_again_in_ascii(
             title.replace('",\n', ' \u2014 2 \u00d7 \u03a3",\n'),
             title.replace('",\n', ' \\u2014 2 \\u00d7 \\u03a3",\n'),
         )
 
     def test_check_tells_apart_changed_lines_that_look_alike(self) -> None:
-        title = title_line(app.title)
+        title = title_line(TITLE)
         # A Cyrillic a in place of each Latin one.
         self.assert_shown_again_in_ascii(
             title.replace("a", "\u0430"), title.replace("a", "\\u0430")
@@ -249,13 +283,11 @@ class OpenApiContractTests(unittest.TestCase):
     def test_check_tells_a_json_escape_from_a_character_stderr_cannot_encode(self) -> None:
         # Redirected on Windows, stderr can have a code page without a capital sigma, such as
         # 1252. Python then writes the character as \u03a3, which is also how JSON escapes it.
-        document = copy.deepcopy(app.openapi())
-        document["info"]["title"] = "\u03a3"
-        with mock.patch.object(app, "openapi", return_value=document):
-            status, lines = self.check_edited_contract(
-                lambda generated: generated.replace("\u03a3".encode(), b"\\u03a3"),
-                encoding="cp1252",
-            )
+        status, lines = self.check_edited_contract(
+            lambda generated: generated.replace("\u03a3".encode(), b"\\u03a3"),
+            title="\u03a3",
+            encoding="cp1252",
+        )
         shown = '    "title": "\\u03a3",\n'
         self.assert_reported_as_diff(
             status,
@@ -266,15 +298,15 @@ class OpenApiContractTests(unittest.TestCase):
 
     def test_check_shows_json_escapes_as_they_are(self) -> None:
         # Quotes and a line feed in a string, as a description may hold them.
-        edited = title_line(f'{app.title} "2N"\n')
+        edited = title_line(f'{TITLE} "2N"\n')
         self.assertTrue(edited.endswith(' \\"2N\\"\\n",\n'))
         status, lines = self.check_edited_contract(self.with_title_line(edited.encode()))
-        self.assert_reported_as_diff(status, lines, ["-" + edited, "+" + title_line(app.title)])
+        self.assert_reported_as_diff(status, lines, ["-" + edited, "+" + title_line(TITLE)])
 
     def test_check_shows_a_json_escape_apart_from_the_character_it_encodes(self) -> None:
         # In JSON, the six characters \u00a0 stand for a no-break space: once the diff is
         # escaped, it must not show them as it shows the no-break space itself.
-        title = title_line(app.title)
+        title = title_line(TITLE)
         self.assert_shown_escaped(
             title.replace('",\n', '\\u00a0\u00a0",\n'),
             title.replace('",\n', '\\\\u00a0\\u00a0",\n'),
@@ -283,7 +315,7 @@ class OpenApiContractTests(unittest.TestCase):
     def test_check_reports_several_edits_in_one_escaped_diff(self) -> None:
         # After the title, an em dash and a no-break space; after the comma, two spaces; and no
         # final newline. The em dash is printable, so only the lines in ASCII escape it.
-        title = title_line(app.title)
+        title = title_line(TITLE)
         edit_title = self.with_title_line(title.replace('",\n', '\u2014\u00a0",  \n').encode())
         status, lines = self.check_edited_contract(lambda generated: edit_title(generated)[:-1])
         shown = title.replace('",\n', '\u2014\\u00a0",\\u0020\\u0020\n')
@@ -295,11 +327,13 @@ class OpenApiContractTests(unittest.TestCase):
             [ESCAPES],
             ["-" + shown.replace("\u2014", "\\u2014"), "+" + title, *last],
         )
+        # One hunk for the title line and one for the last line.
+        self.assertEqual(sum(line.startswith("@@ ") for line in lines), 2)
 
     def test_check_escapes_every_line_its_diff_shows(self) -> None:
-        # The document the API generates is ASCII, so this calls the script's description
-        # of a difference on made-up texts, in which an unchanged line holds a no-break space.
-        # The em dash next to it stays as it is, and no changed line calls for lines in ASCII.
+        # The tests above compare only the changed lines of a diff. This one compares all of it,
+        # for two made-up texts in which an unchanged line holds a no-break space. The em dash
+        # next to it stays as it is, and no changed line calls for lines in ASCII.
         describe = runpy.run_path(str(ROOT / GENERATOR))["describe_difference"]
         generated = '{\n  "a": "x\u2014\u00a0y",\n  "b": 2\n}\n'
         committed = generated.replace('"b": 2', '"b": 1').encode()
@@ -319,7 +353,7 @@ class OpenApiContractTests(unittest.TestCase):
 
     def with_title_line(self, line: bytes) -> Callable[[bytes], bytes]:
         """An edit that puts `line` in place of the title line the generator wrote."""
-        title = title_line(app.title).encode()
+        title = title_line(TITLE).encode()
 
         def edit(generated: bytes) -> bytes:
             self.assertEqual(generated.count(title), 1)
@@ -331,22 +365,28 @@ class OpenApiContractTests(unittest.TestCase):
         """Check a contract whose title line reads `edited`: its diff must show it as `shown`."""
         status, lines = self.check_edited_contract(self.with_title_line(edited.encode()))
         self.assert_reported_as_diff(
-            status, lines, ["-" + shown, "+" + title_line(app.title)], [ESCAPES]
+            status, lines, ["-" + shown, "+" + title_line(TITLE)], [ESCAPES]
         )
 
     def assert_shown_again_in_ascii(self, edited: str, again: str) -> None:
         """Check a contract whose title line reads `edited`: a plain diff, then `again` in ASCII."""
-        title = title_line(app.title)
+        title = title_line(TITLE)
         status, lines = self.check_edited_contract(self.with_title_line(edited.encode()))
         self.assert_reported_as_diff(
             status, lines, ["-" + edited, "+" + title], in_ascii=["-" + again, "+" + title]
         )
 
     def check_edited_contract(
-        self, edit: Callable[[bytes], bytes], encoding: str = "utf-8"
+        self, edit: Callable[[bytes], bytes], *, title: str = TITLE, encoding: str = "utf-8"
     ) -> tuple[object, list[str]]:
-        """Generate the contract in a scratch tree, edit its bytes, and check it as CI does."""
-        with tempfile.TemporaryDirectory() as directory:
+        """Generate a contract in a scratch tree, edit its bytes, and check it as CI does.
+
+        While the script runs, the made-up document stands in for the API's own.
+        """
+        with (
+            mock.patch.object(app, "openapi", return_value=made_up_document(title)),
+            tempfile.TemporaryDirectory() as directory,
+        ):
             root = Path(directory)
             script = copy_generator(root)
             self.assertEqual(self.run_generator(script), (0, ""))
