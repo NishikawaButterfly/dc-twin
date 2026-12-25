@@ -87,8 +87,8 @@ def unified_diff(committed: str, generated: str, name: str) -> str:
     A printable character outside ASCII can still look like another, draw
     nothing, as a variation selector does, or be one that stderr cannot
     encode, for which Python writes an escape. When a changed line holds one,
-    the changed lines follow again after the IN_ASCII line, written so that no
-    two different lines read alike.
+    the changed lines follow again after the IN_ASCII line, where no two
+    different lines are written alike.
     """
     old, new = lines_of(committed), lines_of(generated)
     labels = (f"{name} (committed)", f"{name} (generated)")
