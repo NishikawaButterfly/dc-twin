@@ -1,0 +1,131 @@
+{
+  "description": "What the engine gives for each scenario in the repository, written by scripts/update_golden.py. content_hash covers the result without run_id, computation_hash and engine_version. A run that stops has its error_code instead. These are not expected values.",
+  "engine_version": "1.0.0",
+  "computations": {
+    "docs/user-guide/fixtures/feed-loss-2n-at-60001.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-2n.snapshot.json",
+      "snapshot_hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3",
+      "scenario_hash": "2bb6ceabba53d9acba1017260387aa490ae30b11616ce650084a8788da2e345d",
+      "content_hash": "385ecb045ca75e0adf394788e410948a7bee8e134bcfdf3dfe5c785f28261474",
+      "computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a"
+    },
+    "docs/user-guide/fixtures/feed-loss-2n-res2000.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-2n.snapshot.json",
+      "snapshot_hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3",
+      "scenario_hash": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751",
+      "content_hash": "80ad1ba481bb221097046ef7f667fe065d709737e765c0cd3f23308383388b03",
+      "computation_hash": "e1667ac21b6176340f0ec8a8373cfb84d3cb4c63114ac23e3532acca4bad9091"
+    },
+    "docs/user-guide/fixtures/feed-loss-2n.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-2n.snapshot.json",
+      "snapshot_hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3",
+      "scenario_hash": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad",
+      "content_hash": "daac432baa2f0d8fb925a477a6beac2e691c509ad8ba9a9660476b66abc7c3fa",
+      "computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d"
+    },
+    "docs/user-guide/fixtures/feed-loss-n.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-n.snapshot.json",
+      "snapshot_hash": "544d1cb1936a52bd2dfab2d477ad07141cfc625949b03ad3cda53940efde9f8b",
+      "scenario_hash": "fbc483c8c0e9d7d78a7934c4eb0fd564177f757bb510985dfd0c44e0d4133dd7",
+      "content_hash": "86387b4d28f78bd2465dab6d096fa59065f2f8764d3d48b0ebca4602807956a9",
+      "computation_hash": "44d5d3dee27f34b7ed20be03be72a8604855b24f1a5fb0d61c7d84c5248feaf4"
+    },
+    "docs/user-guide/fixtures/maint-overlap.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-2n.snapshot.json",
+      "snapshot_hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3",
+      "scenario_hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3",
+      "content_hash": "3eaf60c918785189e5599fd0dd4c4354a5c0fb5754c82eb287083114385a4c64",
+      "computation_hash": "c0d829b021fc64cec9d4e96f5f2a6848502cf06273943690de7bfc7e7b1d257d"
+    },
+    "docs/user-guide/fixtures/parallel.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "abac7aac081d3d3cdf3648887138ff5060da19a652bccf9cd623c29b77374bc2",
+      "error_code": "topology.parallel_sources"
+    },
+    "docs/user-guide/fixtures/priority.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-priority.snapshot.json",
+      "snapshot_hash": "0c9b1cd930f4b3675da9300a607ef0155e13219eb0675f0a051242c65243aa61",
+      "scenario_hash": "3e68beb941c25d3164ebde65f8bf8764ef4bbb9c4d1e2e2a685d93d4d7eeb335",
+      "content_hash": "df5e81cdc34724a556135e476d8fd40297805fda8ed82f048a5f2e06f4ff793c",
+      "computation_hash": "8790b0bce2d8d75157b2b213260f4adb34fc9d4de4ee95b4b65f8e06eeb556c8"
+    },
+    "docs/user-guide/fixtures/strand.scenario.json": {
+      "snapshot": "docs/user-guide/fixtures/guide-strand.snapshot.json",
+      "snapshot_hash": "3b34368c9f4d6cba6520d3ab6075354293a872929dcd6d52ce8aebf878b2498e",
+      "scenario_hash": "efb0a910a63c016ae6c5297a89e5cda954da80010cbaa3e686decbdb7f749e68",
+      "content_hash": "4fa540a6963bd48414ce0b2b82117c504887eb95e8a916d1dfd8b96bab52dfe2",
+      "computation_hash": "b79d9f183c108fc5999574b137f16f3815e40e5dedaed704b39d7711be15d55a"
+    },
+    "examples/synthetic/scenarios/composite-failure.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "854062030c6f6de8fd55d90402883862950a82ca5c30dd8d826f446448e82bc5",
+      "content_hash": "b8e5da0317ca1e6285a6e1b93a550ed22a75e35cea3fa739d30671231e0b809e",
+      "computation_hash": "71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0"
+    },
+    "examples/synthetic/scenarios/generator-success.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "58d415d208bf12120e0a524d0e09c67934e11de8e6b1ceaa44c0a1198c6a3da5",
+      "content_hash": "3561bdffcc14233e1ff4c33c33aae4cc1a8420e8996aaf19e3e8ec9dda8ac897",
+      "computation_hash": "7c384ec1d8819490194ed8f6a34911bf142f0c61fc6f98c23a06a724bca6c666"
+    },
+    "examples/synthetic/scenarios/healthy.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "e5fb2fac19beda24e38f7f003dd89ea46ba5480b48922febc1665789c38c32e5",
+      "content_hash": "db21e01131d890685fd3757e1959bc1f1cb3b9dbf0d11b7c7ceca87d0d4e20f5",
+      "computation_hash": "1f1e00ac43d257059830ab0ebb1e05c60941edb68ae1111f62cc23484775f7b8"
+    },
+    "examples/synthetic/scenarios/n-plus-1-ups-failure.scenario.json": {
+      "snapshot": "examples/synthetic/reference-n-plus-1.snapshot.json",
+      "snapshot_hash": "865316ae076b01c48fd1e2410e1900f205ae3267e67c335d6ff23d2e7cb90fc1",
+      "scenario_hash": "bfc89de1b20742c37835832e5cadd6c4e477818b4d26a025f047d506a67a7bef",
+      "content_hash": "753441ff3fbb2975e77e00eb66c246ba9a9511aadffe10051174cf26a755f15b",
+      "computation_hash": "c7be0bbf239dc8b1a99f8a911de55e1a127767233edaea2cb51fd9056858b78f"
+    },
+    "examples/synthetic/scenarios/n-utility-loss.scenario.json": {
+      "snapshot": "examples/synthetic/reference-n.snapshot.json",
+      "snapshot_hash": "33736a06262ac5bd11fa4ee765a5dafda65dae0af425cba283991e7a3ac2f8aa",
+      "scenario_hash": "8d961ba3bb81a24628f0a45d02c14eb4efcee20afbdbaf7ac849279582f344fe",
+      "content_hash": "1cefae7fac29073ef8851ab7ce66e89e9ff31725b4573530f0abebe4074b9c57",
+      "computation_hash": "ccc58e6ac828e6e06d961eaa7f30455ee2977442a52c0da57b7e6ccfbed7bffb"
+    },
+    "tests/fixtures/legacy/feed-loss.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "8998479ac1bedf46f0b86d13ca98b5a50ec7945d54adb0ea46f77b419724c41b",
+      "content_hash": "a046d1779f05228e1324c5fd87ec7f29ce7c48e6c428f83a1d31bf43ce1b0aa7",
+      "computation_hash": "2e9ce5d7834eeda0dde27fe05e20242de7043fcefdf6550ed0ce3616b8de7245"
+    },
+    "tests/fixtures/legacy/healthy-coarse.scenario.json": {
+      "snapshot": "examples/synthetic/reference-2n.snapshot.json",
+      "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+      "scenario_hash": "a60be1d3949e28738e29d539afc00786758252c97c36e99df987205bdf1bd555",
+      "content_hash": "691075d61979b39d1d274ecc62c2ea4590ff6936065d2a71054bbecf29e03513",
+      "computation_hash": "faac4a88d216976abcdf24b5b36af4d03c6a2d47755fbe59eaec7f12da0e62e2"
+    },
+    "tests/fixtures/legacy/minimal.scenario.json": {
+      "snapshot": "tests/fixtures/legacy/minimal.snapshot.json",
+      "snapshot_hash": "efcc0d6cb88eaa9525cbe8599228130e6c8dca05214bfb43c9337084ea10313d",
+      "scenario_hash": "e320791775366c72074060ed7c48a8ec2fe686c2801faed37e787ba75ad0f8cb",
+      "content_hash": "7a46e17bf38318abc7e38eaf01534b8b85b96c546dfca978ef07921c2f30b313",
+      "computation_hash": "716f96efe7202c6525030607f1b43ef151bd0dee32a91275a9d72d27ad42453c"
+    },
+    "tests/fixtures/legacy/proof-independent.scenario.json": {
+      "snapshot": "tests/fixtures/legacy/proof-independent.snapshot.json",
+      "snapshot_hash": "8fd67f01b252bf5394b179fbc4744bd9b282ca449b41c956c5d1f7b9f48bc9fa",
+      "scenario_hash": "e70e27efec2c97dd2e9c5a1c443626cab8cbbccf42c5e204ee94444d5d02bcee",
+      "content_hash": "f6ec16cd90a81b4ffb52d5a884dcadd095f29a95dc1702bfbcb76af806d2cd2d",
+      "computation_hash": "a811238c731ebf82bbe9f7fa214908f055aa920e72df67b7002eef803fa4f548"
+    },
+    "tests/fixtures/legacy/proof-shared-bus.scenario.json": {
+      "snapshot": "tests/fixtures/legacy/proof-shared-bus.snapshot.json",
+      "snapshot_hash": "d9b97a3d86dc39c5ffb5c2510a32bdaa69956b6f0b370ad122330a3dc43d5010",
+      "scenario_hash": "1276592d374866c36d848a3983ed6034e90c800d96614b6f96b7f118fcf5e9ad",
+      "content_hash": "b0763da1578b264919ef235546b4e7e060d77fb01f33788bc59b5a5febea1761",
+      "computation_hash": "1d321e60fd5a103689e3e08f75e20e83cf9ccca5d46097338eb632e8161f78b7"
+    }
+  }
+}

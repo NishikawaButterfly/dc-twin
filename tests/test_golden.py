@@ -244,7 +244,12 @@ class UpdateGoldenTests(unittest.TestCase):
     def test_update_accepts_a_run_that_no_longer_stops_with_a_minor_version(self) -> None:
         stopped = stops_with("made.up")
         for engine in (simulate, stops_with("other.reason")):
-            for old, new in (("2.0.0", "2.0.0"), ("2.0.0", "2.0.1"), ("2.1.0-dev.2", "2.1.0")):
+            for old, new in (
+                ("2.0.0", "2.0.0"),
+                ("2.0.0", "2.0.1"),
+                ("2.0.1-dev.1", "2.0.1-dev.2"),
+                ("2.1.0-dev.2", "2.1.0"),
+            ):
                 with self.subTest(old=old, new=new):
                     self.assertEqual(self.pin(old, stopped)["error_code"], "made.up")
                     self.assert_refuses(
