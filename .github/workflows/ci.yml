@@ -20,6 +20,9 @@ concurrency:
 
 env:
   UV_VERSION: "0.12.1"
+  # The tests that validate documents against the JSON Schemas need jsonschema.
+  # They are skipped without it, unless this is set: then they fail.
+  DC_TWIN_REQUIRE_SCHEMA_TESTS: "1"
 
 # PowerShell, the Windows default, takes a multi-line step's exit code from
 # its last command only; bash here runs with -e and -o pipefail on every OS.

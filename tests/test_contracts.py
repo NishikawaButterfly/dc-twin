@@ -4,21 +4,39 @@ import codecs
 import contextlib
 import copy
 import difflib
+import hashlib
 import importlib.util
 import io
 import json
+import os
 import runpy
+import shlex
 import shutil
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from tests.helpers import ROOT
+from dc_twin.engine import simulate
+from dc_twin.errors import ContractError, DCTwinError
+from dc_twin.models import Scenario, Snapshot
+from dc_twin.reference import ReferenceCatalog, ReferenceScenario, ReferenceSnapshot
+from dc_twin.validation import parse_scenario, parse_snapshot
+from tests.helpers import ROOT, minimal_scenario_data, minimal_snapshot_data
 
 HAS_API = importlib.util.find_spec("fastapi") is not None
+HAS_JSONSCHEMA = importlib.util.find_spec("jsonschema") is not None
+# CI sets this. The tests that need jsonschema then fail without it, where they are otherwise
+# skipped, so a run that validates nothing cannot pass there.
+REQUIRE_SCHEMA_TESTS = bool(os.getenv("DC_TWIN_REQUIRE_SCHEMA_TESTS"))
+
+needs_jsonschema = unittest.skipUnless(
+    HAS_JSONSCHEMA or REQUIRE_SCHEMA_TESTS, "jsonschema is not installed"
+)
 
 if HAS_API:
     from fastapi.testclient import TestClient
@@ -45,6 +63,101 @@ IN_ASCII = (
 REGENERATE = "Regenerate it with: uv run python scripts/generate_openapi.py\n"
 # The title of the made-up document: ASCII, with nothing in it that JSON escapes.
 TITLE = "a made-up title"
+
+CHECKER = Path("scripts", "check_contracts.py")
+# The directory in contracts/ of the schemas for each kind of document. A file names its kind
+# before .json, as in healthy.scenario.json.
+CONTRACT_OF = {
+    "snapshot": "electrical-design-snapshot",
+    "scenario": "scenario",
+    "result": "result",
+}
+RELEASED_CONTRACTS = {
+    "contracts/electrical-design-snapshot/v1/schema.json",
+    "contracts/openapi/v1/openapi.json",
+    "contracts/result/v1/schema.json",
+    "contracts/scenario/v1/schema.json",
+}
+LEGACY = "tests/fixtures/legacy"
+# The commit that wrote each legacy result: the last one before #49 was merged, or one after it.
+BEFORE_49 = "19b444dcc2c8109ec14296447a0be3ccf4723b16"
+AFTER_49 = "395dacd4793d8cc3950af5b0825e04394dd10695"
+LEGACY_RESULTS = {
+    "feed-loss.after-49.result.json": AFTER_49,
+    "feed-loss.before-49.result.json": BEFORE_49,
+    "healthy-coarse.result.json": AFTER_49,
+    "minimal.result.json": AFTER_49,
+    "proof-independent.result.json": AFTER_49,
+    "proof-shared-bus.result.json": AFTER_49,
+}
+REMOVED = object()
+# Edits after which a document breaks its contract: where, and the value put there.
+type Edit = tuple[tuple[str | int, ...], object]
+SNAPSHOT_FAULTS: list[Edit] = [
+    (("schema_version",), "2.0.0"),
+    (("snapshot_id",), "bad id!"),
+    (("design_revision",), "rev:1"),
+    (("data_classification",), "internal"),
+    (("added",), True),
+    (("units",), REMOVED),
+    (("units", "power"), "kW"),
+    (("assumptions",), ["Same.", "Same."]),
+    (("components",), []),
+    (("components", 0, "kind"), "flux-capacitor"),
+    (("components", 0, "path"), "C"),
+    (("components", 0, "capacity_w"), 0),
+    (("components", 0, "capacity_w"), True),
+    (("components", 0, "voltage_v"), 400),
+    (("components", 2, "demand_w"), REMOVED),
+    (("connections", 0, "initial_closed"), 1),
+    (("redundancy_groups", 0, "mode"), "THREE_N"),
+    (("redundancy_groups", 0, "members"), []),
+    (("redundancy_groups", 0, "members"), ["source", "source"]),
+]
+SCENARIO_FAULTS: list[Edit] = [
+    (("schema_id",), "dc-twin.scenarios"),
+    (("data_classification",), "internal"),
+    (("label",), ""),
+    (("horizon_ms",), 604_800_001),
+    (("resolution_ms",), 0),
+    (("events",), {}),
+    (("events", 0, "kind"), "component_teardown"),
+    (("events", 0, "time_ms"), -1),
+    (("events", 0, "status"), "available"),
+    (("events", 1, "close_connection_ids"), []),
+    (("events", 2, "demand_w"), REMOVED),
+    (("events", 2, "status"), "available"),
+]
+RESULT_FAULTS: list[Edit] = [
+    (("run_id",), "run id"),
+    (("computation_hash",), "0" * 63),
+    (("explanations",), REMOVED),
+    (("metrics", "served_energy_mj"), -1),
+    (("timeline",), []),
+    (("timeline", 0, "redundancy_state"), "n_plus_1"),
+    (("telemetry", 0, "unit"), "kW"),
+    (("transitions", 0, "added"), 1),
+]
+# Edits that a schema accepts and the parser does not, as contracts/ERRATA.md lists them.
+SNAPSHOT_ERRATA: list[Edit] = [
+    (("components", 0, "label"), "a\x00b"),
+    (("provenance", "title"), "a\tb"),
+    (("assumptions", 0), "a\x1fb"),
+    (("components", 0, "capacity_w"), 100.0),
+    (("components", 1, "id"), "source"),
+    (("connections", 1, "id"), "source-bus"),
+    (("redundancy_groups",), [{"id": "n", "mode": "N", "members": ["source"]}] * 2),
+    # The pattern rejects this one. Python's jsonschema accepts it, as the note on patterns says.
+    (("snapshot_id",), "minimal\n"),
+]
+SCENARIO_ERRATA: list[Edit] = [
+    (("label",), "a\nb"),
+    (("horizon_ms",), 1e3),
+    (("resolution_ms",), 1_001),
+    (("events", 0, "time_ms"), 1_001),
+    (("events", 1, "open_connection_ids"), ["bus-load"]),
+    (("events", 1, "id"), "fail"),
+]
 
 
 def made_up_document(title: str) -> dict[str, object]:
@@ -85,6 +198,122 @@ def rendered(document: object) -> str:
 def canonical(document: object) -> str:
     """A parsed JSON document written out with sorted keys, indented, in ASCII."""
     return json.dumps(document, ensure_ascii=True, indent=2, sort_keys=True) + "\n"
+
+
+def read_json(name: str) -> Any:
+    """Parse a file of the repository."""
+    return json.loads((ROOT / name).read_bytes())
+
+
+def named_documents() -> dict[str, Any]:
+    """The committed files whose name gives the kind of a document, by path."""
+    return {
+        path.relative_to(ROOT).as_posix(): json.loads(path.read_bytes())
+        for directory in ("docs", "examples", "tests")
+        for kind in CONTRACT_OF
+        for path in (ROOT / directory).rglob(f"*.{kind}.json")
+    }
+
+
+def version_1_hash(document: object) -> str:
+    """The SHA-256 of a document's canonical JSON, as section 6 of the model specification says.
+
+    The rule is written out here, and not taken from the package, so that a change of the
+    package's rule cannot move the hashes that these tests expect.
+    """
+    text = json.dumps(document, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def changed_files(directory: Path, pins: Mapping[str, str]) -> list[str]:
+    """The files of a directory that do not have the SHA-256 they are pinned to.
+
+    A pin is the hash of a file with LF line endings, and CRLF ones are read as LF. A clone can
+    have those: Git does not write an unchanged file again when .gitattributes comes to ask for
+    LF.
+    """
+    changed = []
+    for name, pin in pins.items():
+        content = (directory / name).read_bytes().replace(b"\r\n", b"\n")
+        if hashlib.sha256(content).hexdigest() != pin:
+            changed.append(name)
+    return changed
+
+
+def edited(document: dict[str, Any], edit: Edit) -> dict[str, Any]:
+    """A copy of a document with the value at one place replaced, added or removed."""
+    (*parents, last), value = edit
+    copied = copy.deepcopy(document)
+    target: Any = copied
+    for key in parents:
+        target = target[key]
+    if value is REMOVED:
+        del target[last]
+    else:
+        target[last] = value
+    return copied
+
+
+def snapshot_with_group_of(count: int) -> dict[str, Any]:
+    """The minimal snapshot, with buses added until its group has this many members."""
+    snapshot = minimal_snapshot_data()
+    bus = snapshot["components"][1]
+    added = [f"bus-{number}" for number in range(3, count + 1)]
+    snapshot["components"].extend({**bus, "id": name} for name in added)
+    snapshot["redundancy_groups"][0]["members"] = ["source", "bus", *added]
+    return snapshot
+
+
+def scenario_with_events() -> dict[str, Any]:
+    """The minimal scenario with an event of each shape: a status, a transfer and a load step."""
+    return minimal_scenario_data(
+        events=[
+            {
+                "id": "fail",
+                "time_ms": 100,
+                "kind": "component_failure",
+                "component_id": "source",
+                "status": "failed",
+            },
+            {
+                "id": "transfer",
+                "time_ms": 200,
+                "kind": "atomic_transfer",
+                "open_connection_ids": [],
+                "close_connection_ids": ["bus-load"],
+            },
+            {
+                "id": "step",
+                "time_ms": 300,
+                "kind": "load_step",
+                "component_id": "load",
+                "demand_w": 40,
+            },
+        ]
+    )
+
+
+def parse(kind: str, document: object) -> Snapshot | Scenario:
+    """Parse a snapshot, or a scenario of the minimal snapshot."""
+    if kind == "snapshot":
+        return parse_snapshot(document)
+    return parse_scenario(document, parse_snapshot(minimal_snapshot_data()))
+
+
+def minimal_catalog() -> ReferenceCatalog:
+    """A catalog of one scenario, with events, on the minimal snapshot."""
+    snapshot = parse_snapshot(minimal_snapshot_data())
+    scenario = parse_scenario(scenario_with_events(), snapshot)
+    return ReferenceCatalog(
+        snapshots={snapshot.snapshot_id: ReferenceSnapshot(snapshot, minimal_snapshot_data())},
+        scenarios={scenario.scenario_id: ReferenceScenario(scenario, scenario_with_events())},
+    )
+
+
+def minimal_result() -> dict[str, Any]:
+    """The result of that catalog's scenario."""
+    [reference] = minimal_catalog().scenarios.values()
+    return simulate(parse_snapshot(minimal_snapshot_data()), reference.scenario)
 
 
 @unittest.skipUnless(HAS_API, "FastAPI test dependencies are not installed")
@@ -454,6 +683,445 @@ class OpenApiContractTests(unittest.TestCase):
             runpy.run_path(str(script), run_name="__main__")
         errors.seek(0)
         return raised.exception.code, errors.read()
+
+
+class SchemaTests(unittest.TestCase):
+    @needs_jsonschema
+    def test_check_contracts_rejects_a_document_its_schema_rejects(self) -> None:
+        # The parser accepts a group of up to 250 members, and the schema one of up to 64.
+        wide = snapshot_with_group_of(65)
+        self.assertEqual(parse_snapshot(wide).snapshot_id, "minimal")
+        validate = runpy.run_path(str(ROOT / CHECKER))["validate_documents"]
+        self.assertEqual(validate({"made-up.snapshot.json": snapshot_with_group_of(64)}), [])
+        [failure] = validate({"made-up.snapshot.json": wide})
+        self.assert_names_the_wide_group(failure, "made-up.snapshot.json")
+
+    @needs_jsonschema
+    def test_every_committed_document_validates(self) -> None:
+        documents = named_documents()
+        # The reference and the legacy ones are among them, so that none drops out unnoticed.
+        found = Counter(name.rpartition("/")[0] for name in documents)
+        self.assertGreaterEqual(found["examples/synthetic"], 3)
+        self.assertGreaterEqual(found["examples/synthetic/scenarios"], 5)
+        self.assertGreaterEqual(found["tests/fixtures/legacy"], 14)
+        catalog = ReferenceCatalog.load()
+        self.assertEqual(len(catalog.scenarios), 5)
+        for scenario_id, reference in catalog.scenarios.items():
+            snapshot = catalog.snapshot_for(reference.scenario).snapshot
+            documents[f"{scenario_id}.result.json"] = simulate(snapshot, reference.scenario)
+        errors = {
+            name: [error.json_path for error in self.validator_for(name, document)(document)]
+            for name, document in documents.items()
+        }
+        self.assertEqual({name: places for name, places in errors.items() if places}, {})
+
+    def test_a_missing_jsonschema_fails_only_where_it_is_required(self) -> None:
+        missing = "ModuleNotFoundError: import of jsonschema halted; None in sys.modules"
+        for required, outcome, reason in (
+            ("", "skipped", "jsonschema is not installed"),
+            ("1", "errors", missing),
+        ):
+            with (
+                mock.patch.dict(sys.modules, jsonschema=None),
+                mock.patch.dict(os.environ, DC_TWIN_REQUIRE_SCHEMA_TESTS=required),
+            ):
+                tests = runpy.run_path(__file__)["SchemaTests"]
+                result = unittest.TestResult()
+                tests("test_check_contracts_rejects_a_document_its_schema_rejects").run(result)
+            [(_, text)] = getattr(result, outcome)
+            self.assertEqual(text.splitlines()[-1], reason)
+
+    @needs_jsonschema
+    def test_schemas_reject_documents_that_break_their_contract(self) -> None:
+        corpus = [
+            ("snapshot", minimal_snapshot_data(), SNAPSHOT_FAULTS),
+            ("scenario", scenario_with_events(), SCENARIO_FAULTS),
+            ("result", minimal_result(), RESULT_FAULTS),
+        ]
+        for kind, document, faults in corpus:
+            errors_in = self.validator_for(f"made-up.{kind}.json", document)
+            self.assertEqual(list(errors_in(document)), [], kind)
+            for fault in faults:
+                broken = edited(document, fault)
+                self.assertNotEqual(list(errors_in(broken)), [], (kind, fault))
+                if kind != "result":
+                    with self.assertRaises(DCTwinError, msg=(kind, fault)):
+                        parse(kind, broken)
+
+    @needs_jsonschema
+    def test_parser_and_schemas_differ_as_the_errata_say(self) -> None:
+        snapshot, scenario = minimal_snapshot_data(), scenario_with_events()
+        # The largest group has every component as a member, the load included.
+        largest = snapshot_with_group_of(249)
+        largest["redundancy_groups"][0]["members"].append("load")
+        for wide in (snapshot_with_group_of(65), largest):
+            parse("snapshot", wide)
+            errors = self.validator_for("made-up.snapshot.json", wide)(wide)
+            self.assertEqual(
+                [error.json_path for error in errors], ["$.redundancy_groups[0].members"]
+            )
+        accepted = [
+            *(("snapshot", edited(snapshot, edit), ContractError) for edit in SNAPSHOT_ERRATA),
+            *(("scenario", edited(scenario, edit), ContractError) for edit in SCENARIO_ERRATA),
+            # An unpaired surrogate stops the parser without an error code.
+            ("snapshot", edited(snapshot, (("assumptions", 0), "\ud800")), UnicodeEncodeError),
+            ("scenario", edited(scenario, (("label",), "\ud800")), UnicodeEncodeError),
+        ]
+        for kind, document, expected in accepted:
+            errors = self.validator_for(f"made-up.{kind}.json", document)(document)
+            self.assertEqual(list(errors), [], document)
+            with self.assertRaises(expected, msg=document) as raised:
+                parse(kind, document)
+            if isinstance(raised.exception, ContractError):
+                self.assertEqual(raised.exception.code, "contract.invalid_field", document)
+        # The schema rejects these too, but they also stop the parser without an error code.
+        for place in (("components", 0, "path"), ("redundancy_groups", 0, "mode")):
+            for value in ([], {}):
+                document = edited(snapshot, (place, value))
+                errors = self.validator_for("made-up.snapshot.json", document)(document)
+                self.assertNotEqual(list(errors), [], (place, value))
+                with self.assertRaises(TypeError, msg=(place, value)):
+                    parse("snapshot", document)
+
+    @needs_jsonschema
+    def test_check_contracts_reads_every_named_document(self) -> None:
+        documents, unreadable = runpy.run_path(str(ROOT / CHECKER))["committed_documents"]()
+        self.assertEqual(unreadable, [])
+        self.assertEqual(set(named_documents()) - set(documents), set())
+
+    @needs_jsonschema
+    def test_check_contracts_counts_what_it_validates(self) -> None:
+        self.assertEqual(
+            self.run_checker(
+                {
+                    "docs/guide.snapshot.json": minimal_snapshot_data(),
+                    "examples/synthetic/scenarios/events.scenario.json": scenario_with_events(),
+                    "tests/fixtures/legacy/events.result.json": minimal_result(),
+                    # The two files that no contract governs are not counted.
+                    "examples/synthetic/expected/reference-metrics.json": {"scenarios": {}},
+                    "tests/fixtures/legacy/manifest.json": {"commands": {}},
+                }
+            ),
+            (
+                0,
+                "Validated 3 contracts, 3 committed documents, and the results of 1 reference"
+                " scenarios.\n",
+                "",
+            ),
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_validates_a_document_by_the_version_it_names(self) -> None:
+        # A made-up version 2 of the scenario contract allows a longer label than version 1.
+        later = read_json("contracts/scenario/v1/schema.json")
+        later["properties"]["schema_version"]["const"] = "2.0.0"
+        later["properties"]["label"]["maxLength"] = 200
+        scenario = edited(scenario_with_events(), (("label",), "x" * 200))
+        status, output, errors = self.run_checker(
+            {
+                "contracts/scenario/v2/schema.json": later,
+                "examples/first.scenario.json": scenario,
+                "examples/second.scenario.json": edited(scenario, (("schema_version",), "2.0.0")),
+            }
+        )
+        self.assertEqual((status, output), (1, ""))
+        heading, failure = errors.splitlines()
+        self.assertEqual(heading, "Contract checks failed:")
+        self.assertTrue(failure.startswith("- examples/first.scenario.json: $.label: 'x"), failure)
+        self.assertTrue(failure.endswith("x' is too long (maxLength 160)"), failure)
+
+    @needs_jsonschema
+    def test_check_contracts_names_each_committed_document_it_rejects(self) -> None:
+        snapshot, scenario = minimal_snapshot_data(), scenario_with_events()
+        status, output, errors = self.run_checker(
+            {
+                "docs/duplicate.scenario.json": b'{"schema_id": "a", "schema_id": "b"}',
+                "docs/guide.snapshot.json": snapshot_with_group_of(65),
+                # It has the name of a file that no contract governs, in another directory.
+                "docs/manifest.json": {"text": "Not a document."},
+                "examples/synthetic/kind.snapshot.json": edited(
+                    snapshot, (("components", 0, "kind"), "flux-capacitor")
+                ),
+                "examples/synthetic/later.snapshot.json": edited(
+                    snapshot, (("schema_version",), "2.0.0")
+                ),
+                # Its status is still that of the failure it was.
+                "examples/synthetic/scenarios/status.scenario.json": edited(
+                    scenario, (("events", 0, "kind"), "maintenance_start")
+                ),
+                "examples/synthetic/scenarios/valid.scenario.json": scenario,
+                "tests/fixtures/unit.result.json": edited(
+                    minimal_result(), (("telemetry", 0, "unit"), "kW")
+                ),
+            }
+        )
+        self.assertEqual((status, output), (1, ""))
+        heading, unreadable, wide_group, *others = errors.splitlines()
+        self.assertEqual(heading, "Contract checks failed:")
+        self.assertEqual(
+            unreadable, "- docs/duplicate.scenario.json: Duplicate JSON key: schema_id"
+        )
+        self.assert_names_the_wide_group(wide_group, "- docs/guide.snapshot.json")
+        self.assertEqual(
+            others,
+            [
+                "- docs/manifest.json: it has no schema_id and schema_version to name its"
+                " contract. If none governs it, add it to NOT_DOCUMENTS in"
+                " scripts/check_contracts.py.",
+                "- examples/synthetic/kind.snapshot.json: $.components[0]: {'id': 'source',"
+                " 'label': 'Synthetic source', 'kind': 'flux-capacitor', 'path': 'A',"
+                " 'capacity_w': 100, 'initial_status': 'available'} is not valid under any of"
+                " the given schemas (oneOf)",
+                "- examples/synthetic/later.snapshot.json: no contract has schema_id"
+                " 'dc-twin.electrical-design-snapshot' and schema_version '2.0.0'.",
+                "- examples/synthetic/scenarios/status.scenario.json: $.events[0].status:"
+                " 'maintenance' was expected (const)",
+                "- tests/fixtures/unit.result.json: $.telemetry[0].unit: 'W' was expected (const)",
+            ],
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_shows_the_first_errors_of_a_document(self) -> None:
+        result = minimal_result()
+        for segment in result["timeline"][:7]:
+            segment["served_w"] = -1
+        status, output, errors = self.run_checker({"tests/fixtures/negative.result.json": result})
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(
+            errors.splitlines(),
+            [
+                "Contract checks failed:",
+                *(
+                    f"- tests/fixtures/negative.result.json: $.timeline[{index}].served_w:"
+                    " -1 is less than the minimum of 0 (minimum 0)"
+                    for index in range(5)
+                ),
+                "- tests/fixtures/negative.result.json: 2 more errors.",
+            ],
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_validates_a_document_of_any_size(self) -> None:
+        # A result is often over the 1 MiB that dc-twin reads of a snapshot or a scenario. This
+        # one is over the 20,000,000 bytes that dc-twin replay reads of a result, too.
+        result = edited(minimal_result(), (("telemetry", 0, "unit"), "kW"))
+        content = json.dumps(result).encode() + b" " * 20_000_000
+        self.assertEqual(
+            self.run_checker({"tests/fixtures/large.result.json": content}),
+            (
+                1,
+                "",
+                "Contract checks failed:\n- tests/fixtures/large.result.json:"
+                " $.telemetry[0].unit: 'W' was expected (const)\n",
+            ),
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_rejects_a_computed_result_its_schema_rejects(self) -> None:
+        def simulate_and_add(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
+            return {**simulate(snapshot, scenario), "added": 1}
+
+        with mock.patch("dc_twin.engine.simulate", simulate_and_add):
+            status, output, errors = self.run_checker({})
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(
+            errors,
+            "Contract checks failed:\n- the result of minimal-scenario: $: Additional properties"
+            " are not allowed ('added' was unexpected) (additionalProperties)\n",
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_validates_documents_when_a_reference_run_fails(self) -> None:
+        result = edited(minimal_result(), (("telemetry", 0, "unit"), "kW"))
+        with mock.patch("dc_twin.engine.simulate", side_effect=RuntimeError("made up")):
+            status, output, errors = self.run_checker({"docs/unit.result.json": result})
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(
+            errors.splitlines(),
+            [
+                "Contract checks failed:",
+                "- Reference contract validation failed: made up",
+                "- docs/unit.result.json: $.telemetry[0].unit: 'W' was expected (const)",
+            ],
+        )
+
+    @needs_jsonschema
+    def test_check_contracts_rejects_a_schema_it_cannot_use(self) -> None:
+        scenario = read_json("contracts/scenario/v1/schema.json")
+        status, output, errors = self.run_checker(
+            {
+                "contracts/a-cut/v1/schema.json": b"{",
+                "contracts/a-draft-7/v1/schema.json": edited(
+                    scenario, (("$schema",), "http://json-schema.org/draft-07/schema#")
+                ),
+                "contracts/any-id/v1/schema.json": edited(
+                    scenario, (("properties", "schema_id"), {"type": "string"})
+                ),
+                **{
+                    f"contracts/optional-{field}/v1/schema.json": edited(
+                        scenario,
+                        (("required",), [name for name in scenario["required"] if name != field]),
+                    )
+                    for field in ("schema_id", "schema_version")
+                },
+                "contracts/result/v1/schema.json": edited(
+                    read_json("contracts/result/v1/schema.json"),
+                    (("properties", "metrics", "type"), "objects"),
+                ),
+                "contracts/scenario/v2/schema.json": scenario,
+            }
+        )
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(
+            errors.splitlines(),
+            [
+                "Contract checks failed:",
+                "- contracts/a-cut/v1/schema.json is invalid JSON: Expecting property name"
+                " enclosed in double quotes: line 1 column 2 (char 1)",
+                "- contracts/a-draft-7/v1/schema.json is not declared as JSON Schema 2020-12.",
+                *(
+                    f"- contracts/{name}/v1/schema.json does not require a schema_id and a"
+                    " schema_version with a const string each. A document names its contract by"
+                    " these two."
+                    for name in ("any-id", "optional-schema_id", "optional-schema_version")
+                ),
+                "- contracts/result/v1/schema.json is not a valid JSON Schema:"
+                " $.properties.metrics.type: 'objects' is not one of ['array', 'boolean',"
+                " 'integer', 'null', 'number', 'object', 'string'] (enum)",
+                "- contracts/scenario/v2/schema.json governs the same documents as"
+                " contracts/scenario/v1/schema.json.",
+                "- the result of minimal-scenario: no contract has schema_id"
+                " 'dc-twin.simulation-result' and schema_version '1.0.0'.",
+            ],
+        )
+
+    def test_released_contracts_are_frozen(self) -> None:
+        pinned = read_json("contracts/FROZEN.json")["sha256"]
+        self.assertLessEqual(RELEASED_CONTRACTS, set(pinned))
+        self.assertEqual(changed_files(ROOT, pinned), [])
+
+    def test_pinned_hashes_hold_for_crlf_line_endings(self) -> None:
+        # In a clone with core.autocrlf=true, Git once wrote the schemas with CRLF. It does not
+        # write an unchanged file again when .gitattributes comes to ask for LF.
+        pinned = read_json("contracts/FROZEN.json")["sha256"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in pinned:
+                text = (ROOT / name).read_text(encoding="utf-8")
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8", newline="\r\n")
+            self.assertEqual(changed_files(root, pinned), [])
+            # An edit still shows, and so does a CR that is not half of a CRLF.
+            schema = root / "contracts/scenario/v1/schema.json"
+            content = schema.read_bytes()
+            for old, new in ((b"604800000", b"604800001"), (b"\r\n", b"\r\r\n")):
+                schema.write_bytes(content.replace(old, new, 1))
+                self.assertEqual(
+                    changed_files(root, pinned), ["contracts/scenario/v1/schema.json"], new
+                )
+
+    def test_legacy_results_have_their_pinned_hashes(self) -> None:
+        # An edited result still reproduces its own hashes when they are computed again.
+        pinned = read_json(f"{LEGACY}/manifest.json")["sha256"]
+        self.assertEqual(sorted(pinned), sorted(LEGACY_RESULTS))
+        self.assertEqual(changed_files(ROOT / LEGACY, pinned), [])
+
+    def test_legacy_results_reproduce_their_v1_hashes(self) -> None:
+        results = self.legacy_results()
+        for name, result in results.items():
+            covered = {
+                key: value
+                for key, value in result.items()
+                if key not in {"run_id", "computation_hash"}
+            }
+            computation_hash = version_1_hash(covered)
+            self.assertEqual(result["schema_version"], "1.0.0", name)
+            self.assertEqual(result["engine_version"], "1.0.0", name)
+            self.assertEqual(result["computation_hash"], computation_hash, name)
+            self.assertEqual(result["run_id"], f"run-{computation_hash[:16]}", name)
+
+    def test_legacy_results_record_the_command_that_wrote_them(self) -> None:
+        commands = read_json(f"{LEGACY}/manifest.json")["commands"]
+        self.assertEqual(sorted(commands), sorted(LEGACY_RESULTS))
+        for name, result in self.legacy_results().items():
+            *run, design, scenario, output, target = shlex.split(commands[name])
+            source = f"git+https://github.com/NishikawaButterfly/dc-twin@{LEGACY_RESULTS[name]}"
+            self.assertEqual(run, ["uvx", "--from", source, "dc-twin", "run", "--force"], name)
+            self.assertEqual([output, target], ["--output", f"{LEGACY}/{name}"], name)
+            # The inputs that the command names are still the ones that the result states.
+            self.assertEqual(result["snapshot_hash"], version_1_hash(read_json(design)), name)
+            self.assertEqual(result["scenario_hash"], version_1_hash(read_json(scenario)), name)
+
+    def test_legacy_results_show_what_they_are_kept_for(self) -> None:
+        results = self.legacy_results()
+        # 0.2.0 calls both designs two_n, although the paths of one of them meet at a single bus.
+        for name in ("proof-independent.result.json", "proof-shared-bus.result.json"):
+            self.assertEqual(results[name]["metrics"]["modeled_redundancy_state"], "two_n", name)
+        # #49 changed which source serves the loads once feed A is lost, and no version says so.
+        before = results["feed-loss.before-49.result.json"]
+        after = results["feed-loss.after-49.result.json"]
+        for key in ("snapshot_hash", "scenario_hash", "engine_version"):
+            self.assertEqual(before[key], after[key], key)
+        stored = [
+            result["timeline"][-1]["battery_energy_mj"]["ups-a"] for result in (before, after)
+        ]
+        self.assertEqual(stored, [0, 432_000_000_000])
+
+    def legacy_results(self) -> dict[str, dict[str, Any]]:
+        """The committed legacy results, by file name: exactly the ones LEGACY_RESULTS names."""
+        paths = sorted((ROOT / LEGACY).glob("*.result.json"))
+        self.assertEqual([path.name for path in paths], sorted(LEGACY_RESULTS))
+        return {path.name: json.loads(path.read_bytes()) for path in paths}
+
+    def validator_for(
+        self, name: str, document: Mapping[str, Any]
+    ) -> Callable[[object], Iterable[Any]]:
+        """What lists the errors in a document by the schema for its kind and major version.
+
+        It reads the schema itself, so a fault in scripts/check_contracts.py cannot hide one.
+        """
+        jsonschema = importlib.import_module("jsonschema")
+        contract = CONTRACT_OF[name.split(".")[-2]]
+        major = document["schema_version"].split(".")[0]
+        schema = read_json(f"contracts/{contract}/v{major}/schema.json")
+        jsonschema.Draft202012Validator.check_schema(schema)
+        errors_in: Callable[[object], Iterable[Any]]
+        errors_in = jsonschema.Draft202012Validator(schema).iter_errors
+        return errors_in
+
+    def assert_names_the_wide_group(self, failure: str, name: str) -> None:
+        """Check the line about a group of 65 members, which quotes the group only in part."""
+        self.assertTrue(failure.startswith(f"{name}: $.redundancy_groups[0].members: ["), failure)
+        self.assertTrue(failure.endswith(", 'bus-65'] is too long (maxItems 64)"), failure)
+        self.assertLess(len(failure), 300)
+
+    def run_checker(self, files: Mapping[str, object]) -> tuple[object, str, str]:
+        """Run a copy of the script, as CI does, in a scratch tree that holds these JSON files.
+
+        A file is given as its value or as its bytes. The tree also has the committed contracts,
+        unless a file replaces one. A catalog of one minimal scenario stands in for the reference
+        catalog, whose results take longer to validate. Return the exit status, stdout and stderr.
+        """
+        output, errors = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(ReferenceCatalog, "load", return_value=minimal_catalog()),
+            tempfile.TemporaryDirectory() as directory,
+        ):
+            root = Path(directory)
+            shutil.copytree(ROOT / "contracts", root / "contracts")
+            for name, value in {"web/app.js": b"", **files}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                content = value if isinstance(value, bytes) else json.dumps(value).encode()
+                (root / name).write_bytes(content)
+            (root / CHECKER).parent.mkdir()
+            shutil.copyfile(ROOT / CHECKER, root / CHECKER)
+            with (
+                contextlib.redirect_stdout(output),
+                contextlib.redirect_stderr(errors),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                runpy.run_path(str(root / CHECKER), run_name="__main__")
+        return raised.exception.code, output.getvalue(), errors.getvalue()
 
 
 if __name__ == "__main__":
