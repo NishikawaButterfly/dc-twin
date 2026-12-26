@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dc-twin"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Deterministic, auditable capacity simulation for synthetic data-center electrical architectures."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -49,12 +49,20 @@ dc-twin = "dc_twin.cli:main"
 Homepage = "https://github.com/NishikawaButterfly/dc-twin"
 Issues = "https://github.com/NishikawaButterfly/dc-twin/issues"
 
+[tool.hatch.version]
+path = "src/dc_twin/version.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/dc_twin"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "examples/synthetic" = "dc_twin/reference"
 "web" = "dc_twin/static"
+
+[tool.uv]
+# uv builds the installed package again when one of these files changes, so its metadata follows
+# the version. By default, a change to version.py alone would leave the old version there.
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/dc_twin/version.py" }]
 
 [tool.ruff]
 target-version = "py312"

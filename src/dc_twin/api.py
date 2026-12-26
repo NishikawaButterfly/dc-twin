@@ -18,10 +18,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from dc_twin.engine import ENGINE_VERSION, simulate, verify_replay
+from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import DCTwinError, InvalidParameter
 from dc_twin.reference import ReferenceCatalog
 from dc_twin.storage import MemoryRunStore, PostgresRunStore, RunStore
+from dc_twin.version import ENGINE_VERSION, __version__
 
 RUN_ID = re.compile(r"^run-[a-f0-9]{16}$")
 
@@ -40,7 +41,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="dc-twin electrical simulator",
-    version="0.1.0",
+    version=__version__,
     description=(
         "Read-only deterministic capacity simulation for allowlisted synthetic electrical "
         "reference architectures. Not AC power flow, protection, control, or certification."

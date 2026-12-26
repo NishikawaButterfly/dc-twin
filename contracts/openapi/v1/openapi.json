@@ -59,7 +59,7 @@
   "info": {
     "description": "Read-only deterministic capacity simulation for allowlisted synthetic electrical reference architectures. Not AC power flow, protection, control, or certification.",
     "title": "dc-twin electrical simulator",
-    "version": "0.1.0"
+    "version": "0.3.0.dev0"
   },
   "openapi": "3.1.0",
   "paths": {
