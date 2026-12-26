@@ -13,7 +13,8 @@ The OpenAPI document is served at `/api/v1/openapi.json` and interactive documen
 - Successful JSON responses use `application/json`.
 - Errors use `application/problem+json` in the RFC 9457 Problem Details shape.
 - Every response carries `X-Request-ID`. A valid client-supplied `X-Request-ID` is echoed; otherwise the server creates one.
-- `run_id` is content-addressed as `run-` plus the first 16 hexadecimal characters of the computation hash in version 0.1.0.
+- `run_id` is content-addressed as `run-` plus the first 16 hexadecimal characters of the computation hash.
+- `engine_version` is the version of the simulation engine. The version of the dc-twin package is `info.version` in the OpenAPI document. The two move separately.
 
 ## Reference-scenario catalog
 
@@ -25,7 +26,7 @@ Response: `200 OK`
 
 ```json
 {
-  "engine_version": "0.1.0",
+  "engine_version": "1.0.0",
   "data_classification": "synthetic",
   "disclaimer": "Deterministic active-power capacity simulation; not AC power flow, protection, safety, control, or certification.",
   "scenarios": [
@@ -169,14 +170,14 @@ Returns `404 run.not_found` when the run is not retained.
 Process-level health. It does not test PostgreSQL.
 
 ```json
-{"status":"live","engine_version":"0.1.0"}
+{"status":"live","engine_version":"1.0.0"}
 ```
 
 ### `GET /health/ready`
 
 Dependency readiness. The memory adapter is immediately ready; the PostgreSQL adapter executes a minimal database query.
 
-- `200 OK`: `{"status":"ready","engine_version":"0.1.0"}`
+- `200 OK`: `{"status":"ready","engine_version":"1.0.0"}`
 - `503 Service Unavailable`: `{"status":"not_ready"}`
 
 ## Problem Details

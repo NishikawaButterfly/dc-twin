@@ -20,8 +20,7 @@ from dc_twin.models import (
 )
 from dc_twin.telemetry import build_telemetry
 from dc_twin.validation import MAX_TRANSITIONS
-
-ENGINE_VERSION = "1.0.0"
+from dc_twin.version import ENGINE_VERSION
 
 # A run enters its first solved state from a nominal fully served baseline, so a scenario
 # that is already short at time zero raises the same alarm as one that becomes short later.

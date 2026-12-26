@@ -322,8 +322,9 @@ current engine build. Usually an engine upgrade.
 Exit code 5 from the CLI, or `"matches": false` from the API. This is evidence
 of semantic drift and should fail a release gate. Check, in order:
 
-1. **Engine version.** `GET /health/live` or any result's `engine_version`.
-   Different versions are expected to produce different hashes.
+1. **Engine version.** `dc-twin --version`, `GET /health/live` or any result's
+   `engine_version`. Different versions are expected to produce different
+   hashes.
 2. **The inputs.** Compare `snapshot_hash` and `scenario_hash` against the
    stored result. A one-character edit to a label moves the hash.
 3. **Neither.** If the version and both input hashes match and the computation

@@ -104,8 +104,8 @@ second. Everything in chapter 19 follows from that sentence.
 ## Version this guide describes
 
 The runs in this guide were produced against engine version `1.0.0`, reported
-by the CLI, the API `/health/live` route and every result envelope. Verify
-yours before comparing hashes:
+by `dc-twin --version`, the API `/health/live` route and every result envelope.
+Verify yours before comparing hashes:
 
 ```powershell
 dc-twin run examples/synthetic/reference-2n.snapshot.json `

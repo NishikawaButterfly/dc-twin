@@ -44,7 +44,7 @@ The application layer loads bundled reference inputs, invokes the kernel, conver
 
 ### Persistence
 
-PostgreSQL stores input hashes, the engine version, canonical result payloads, and run metadata. Version 0.1.0 derives `run_id` from the computation hash, so an identical result is content-addressed to the same immutable row. Replay recomputes and compares hashes without mutating or inserting over the historical payload.
+PostgreSQL stores input hashes, the engine version, canonical result payloads, and run metadata. The engine derives `run_id` from the computation hash, so an identical result is content-addressed to the same immutable row. Replay recomputes and compares hashes without mutating or inserting over the historical payload.
 
 Database migrations are managed by Alembic. The domain kernel remains usable without a database, which keeps equation-level tests fast and makes persistence failures separable from model failures.
 

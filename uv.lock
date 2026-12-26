@@ -415,7 +415,6 @@ wheels = [
 
 [[package]]
 name = "dc-twin"
-version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -457,7 +456,7 @@ requires-dist = [
     { name = "twine", marker = "extra == 'release'", specifier = "==7.0.0" },
     { name = "uvicorn", specifier = "==0.52.3" },
 ]
-provides-extras = ["test", "release"]
+provides-extras = ["release", "test"]
 
 [[package]]
 name = "defusedxml"

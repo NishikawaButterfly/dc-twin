@@ -14,6 +14,7 @@ from dc_twin.canonical import load_path_strict
 from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import ContractError, DCTwinError, InvariantError, TopologyError
 from dc_twin.validation import parse_scenario, parse_snapshot
+from dc_twin.version import ENGINE_VERSION, __version__
 
 _MAX_PORT = 65535
 
@@ -22,6 +23,14 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dc-twin",
         description="Deterministic capacity simulation using synthetic data.",
+        # The default formatter would fold what --version prints to the width of the terminal.
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"dc-twin {__version__} (engine {ENGINE_VERSION})",
+        help="Print the package and engine versions and exit.",
     )
     subcommands = parser.add_subparsers(dest="command", required=True)
 
