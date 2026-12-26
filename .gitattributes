@@ -2,3 +2,11 @@
 # what the generator writes, which has LF line endings. Keep them when Git
 # writes the file, whatever core.autocrlf is set to.
 contracts/openapi/v1/openapi.json text eol=lf
+
+# contracts/FROZEN.json holds the SHA-256 that these files have with LF line
+# endings.
+contracts/**/schema.json text eol=lf
+
+# The commands in tests/fixtures/legacy/manifest.json write these files again,
+# byte for byte, with LF line endings.
+tests/fixtures/legacy/*.result.json text eol=lf
