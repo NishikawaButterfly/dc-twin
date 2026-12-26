@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from dc_twin import ENGINE_VERSION
+from dc_twin import ENGINE_VERSION, simulate
+from dc_twin.canonical import load_path_strict
 from dc_twin.cli import main
+from dc_twin.validation import parse_scenario, parse_snapshot
 from tests.helpers import ROOT
 
 HAS_API = importlib.util.find_spec("fastapi") is not None
@@ -33,6 +35,7 @@ CHECK = Path("scripts", "check_versions.py")
 CONTRACT = "contracts/openapi/v1/openapi.json"
 API_REFERENCE = "docs/API.md"
 GUIDE = "docs/user-guide/01-introduction.md"
+LEGACY = "tests/fixtures/legacy"
 # The versions of the made-up build that the tests of the check run it on, and one that is
 # neither of them.
 PACKAGE = "3.2.0.dev4"
@@ -100,6 +103,21 @@ class VersionTests(unittest.TestCase):
             f"The package is {self.package}: neither {latest}, the latest release in "
             f"CHANGELOG.md, nor a .dev version of {' or '.join(following)}.",
         )
+
+    def test_engine_version_reflects_the_allocation_change(self) -> None:
+        # The same inputs before #49, when a battery served loads that a live utility reached.
+        before = load_path_strict(ROOT / LEGACY / "feed-loss.before-49.result.json")
+        snapshot = parse_snapshot(
+            load_path_strict(ROOT / "examples/synthetic/reference-2n.snapshot.json")
+        )
+        scenario = load_path_strict(ROOT / LEGACY / "feed-loss.scenario.json")
+        now = simulate(snapshot, parse_scenario(scenario, snapshot))
+        for key in ("snapshot_hash", "scenario_hash"):
+            self.assertEqual(now[key], before[key])
+        stored = [result["timeline"][-1]["battery_energy_mj"]["ups-a"] for result in (before, now)]
+        self.assertEqual(stored, [0, 432_000_000_000])
+        major, earlier = (int(result["engine_version"].split(".")[0]) for result in (now, before))
+        self.assertGreater(major, earlier, now["engine_version"])
 
     def test_api_reference_states_the_build_engine_version(self) -> None:
         reference = (ROOT / API_REFERENCE).read_text(encoding="utf-8")

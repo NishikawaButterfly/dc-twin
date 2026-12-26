@@ -38,12 +38,17 @@ dc-twin validate-scenario guide-2n.snapshot.json feed-loss-2n.scenario.json
 
 ## The guarantee
 
-> Same canonical inputs, same engine version, same computation hash. Always.
+> Same canonical inputs, same released engine version, same computation hash.
 
 Not "usually", not "on the same platform". The kernel sorts source identifiers
 and adjacency lists before traversal specifically so the answer cannot depend
 on dictionary order, filesystem order or database order. Energy accounting is
 integer, so it cannot depend on floating-point behaviour.
+
+The 1.0.0 engine is the exception. It changed after the 0.2.0 release and kept
+its version, which is why the version now follows the rules
+[below](#what-another-engine-version-means). A `-dev` version, as in this
+guide, is not a release.
 
 Run the same inputs twice into different files:
 
@@ -54,7 +59,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-ed5f2c609a37ce57", "right_run_id": "run-ed5f2c609a37ce57", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-2a150a3e09f5ac0e", "right_run_id": "run-2a150a3e09f5ac0e", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -67,17 +72,19 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": true, "replay_run_id": "run-ed5f2c609a37ce57"}
+{"actual_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": true, "replay_run_id": "run-2a150a3e09f5ac0e"}
 ```
 
 Exit code 0. A mismatch exits 5 and reports both hashes:
 
 ```json
-{"actual_computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": false, "replay_run_id": "run-9cfc024f9da97c3f"}
+{"actual_computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": false, "replay_run_id": "run-42538ad547fbb056"}
 ```
 
-A `matches: false` is never coerced to success. It is evidence of semantic
-drift and should fail a release gate.
+A `matches: false` is never coerced to success. When the engine that wrote the
+result has the version of the engine that replays it, and the inputs are the
+same, it is evidence of semantic drift and should fail a release gate. When the
+versions differ, the hashes differ too, and the mismatch says nothing more.
 
 The API has the same operation at `POST /api/v1/runs/{run_id}/replay`, which
 recomputes the bundled fixture behind a retained run without mutating the
@@ -85,7 +92,7 @@ original record.
 
 The bundled fixtures verify identically across interfaces. Running
 `REF-DC-2N-001` through the CLI and through the API both yield
-`71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0`.
+`3b614f88d89e9bc3c11a0806402ed1e0154264248b504ec93e3faba4550498b7`.
 
 ## Proving the hash moves
 
@@ -100,10 +107,10 @@ and
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "run_id": "run-9cfc024f9da97c3f"}
+{"computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "run_id": "run-42538ad547fbb056"}
 ```
 
-Base hash `ed5f2c60…`, new hash `9cfc024f…`. One millisecond, an entirely
+Base hash `2a150a3e…`, new hash `42538ad5…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -112,7 +119,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "e1667ac21b6176340f0ec8a8373cfb84d3cb4c63114ac23e3532acca4bad9091", "run_id": "run-e1667ac21b617634"}
+{"computation_hash": "b62322b75bb9a21bfb2e0cf0e04c1cf33dcf5a0a39b1bd06153277dbb06d2246", "run_id": "run-b62322b75bb9a21b"}
 ```
 
 Now compare:
@@ -122,7 +129,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-ed5f2c609a37ce57", "metric_differences": {}, "right_run_id": "run-e1667ac21b617634", "same_computation": false}
+{"left_run_id": "run-2a150a3e09f5ac0e", "metric_differences": {}, "right_run_id": "run-b62322b75bb9a21b", "same_computation": false}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -157,6 +164,37 @@ metric, every flow, every alarm and every per-segment state hash untouched.
 
 So the hash answers "is this the same run", not "is this the same conclusion".
 Those are different questions and you need both.
+
+## What another engine version means
+
+The computation hash covers `engine_version`. So two engine versions give two
+computation hashes and two run IDs for the same inputs, even when nothing else
+in the results differs. The step between the versions says what else can:
+
+| Step | What can differ for the same inputs |
+|---|---|
+| MAJOR | Anything in the result: metrics, timeline, transitions, alarms, telemetry, explanations. A run that gave a result can also stop with an error |
+| MINOR | Which inputs run: one that was rejected or that stopped can give a result, or another error. The other results differ only in their version and hashes |
+| PATCH | The version and the hashes only |
+| `-dev.N` | What the release that it leads to can change. For `2.0.0-dev.1`, that is anything in the result |
+
+A step says what can differ, not that it does. The 1.0.0 engine gives the same
+metrics, timelines and alarms for the five reference scenarios as this one. For
+the feed loss of chapter 5, the 0.2.0 release discharged a UPS that this engine
+leaves full. `CHANGELOG.md` says under "Changed results" which runs of the
+repository moved, and why.
+
+So compare `engine_version` before you compare hashes:
+
+- **Same version, same input hashes, other computation hash.** With a released
+  version, this is a defect. Report it.
+- **Another version.** The hashes cannot match. `dc-twin compare` still
+  compares the metrics. To verify the old result itself, replay it with the
+  version that wrote it.
+
+The rules follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[ADR 0003](../../adr/0003-engine-version.md) has them in full, with the check
+that holds the engine to them.
 
 ## The per-segment state hash
 
@@ -194,22 +232,22 @@ wrong in the same way.
 
 Determinism buys you one thing, and it is worth having: it removes the tool
 from the list of things that could explain a disagreement. If two engineers
-get different answers from dc-twin, they have different inputs. That is a
-genuinely valuable property and it is the only one on offer.
+get different answers from the same release of dc-twin, they have different
+inputs. That is a genuinely valuable property and it is the only one on offer.
 
 ## Recording provenance with a result
 
 When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
-engine 1.0.0
+engine 2.0.0-dev.1
 snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash c0d829b021fc64cec9d4e96f5f2a6848502cf06273943690de7bfc7e7b1d257d
+computation_hash 8634a4bec5c50df6b0ec013e5ee36d3d8b59f90bec75fa83d8588980413d4ee6
 ```
 
-With those, anyone holding the same two input files can reproduce your result
-exactly, and anyone holding a *different* input file can prove it is different
+With those, anyone holding the same two input files and that engine can
+reproduce your result exactly, and anyone holding a *different* input file can prove it is different
 without reading it.
 
 ---

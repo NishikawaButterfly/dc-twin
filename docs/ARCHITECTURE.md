@@ -77,7 +77,7 @@ sequenceDiagram
 
 The snapshot hash and scenario hash are SHA-256 digests of canonical UTF-8 JSON: keys sorted recursively, compact separators, Unicode preserved, and non-finite values rejected. The computation hash covers the deterministic semantic result and excludes the persistence-generated `run_id` and the computation-hash field itself.
 
-Determinism is scoped to the same canonical inputs and engine version. A model change may intentionally change a computation hash and therefore requires release notes, updated reference evidence, and compatibility review.
+Determinism is scoped to the same canonical inputs and engine version. A change to the content of a result needs a new major engine version, or a new development number of one, as [ADR 0003](../adr/0003-engine-version.md) says. It also needs release notes, updated reference evidence, and compatibility review.
 
 ## Deployment view
 

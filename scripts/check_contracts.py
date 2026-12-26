@@ -27,6 +27,8 @@ NOT_DOCUMENTS = frozenset(
         "docs/hash-allowlist.json",
         # The runs that the documents quote, with their hashes.
         "docs/user-guide/fixtures/manifest.json",
+        # What the engine gives for each scenario, which scripts/update_golden.py writes.
+        "examples/synthetic/expected/golden-computations.json",
         # The hand-calculated values that scripts/check_reference_results.py reads.
         "examples/synthetic/expected/reference-metrics.json",
         # The command that wrote each legacy result, and the SHA-256 of the result.
