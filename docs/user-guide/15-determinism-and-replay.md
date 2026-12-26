@@ -54,7 +54,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-ed5f2c609a37ce57", "right_run_id": "run-ed5f2c609a37ce57", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-2a150a3e09f5ac0e", "right_run_id": "run-2a150a3e09f5ac0e", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -67,13 +67,13 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": true, "replay_run_id": "run-ed5f2c609a37ce57"}
+{"actual_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": true, "replay_run_id": "run-2a150a3e09f5ac0e"}
 ```
 
 Exit code 0. A mismatch exits 5 and reports both hashes:
 
 ```json
-{"actual_computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": false, "replay_run_id": "run-9cfc024f9da97c3f"}
+{"actual_computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": false, "replay_run_id": "run-42538ad547fbb056"}
 ```
 
 A `matches: false` is never coerced to success. It is evidence of semantic
@@ -85,7 +85,7 @@ original record.
 
 The bundled fixtures verify identically across interfaces. Running
 `REF-DC-2N-001` through the CLI and through the API both yield
-`71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0`.
+`3b614f88d89e9bc3c11a0806402ed1e0154264248b504ec93e3faba4550498b7`.
 
 ## Proving the hash moves
 
@@ -100,10 +100,10 @@ and
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "run_id": "run-9cfc024f9da97c3f"}
+{"computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "run_id": "run-42538ad547fbb056"}
 ```
 
-Base hash `ed5f2c60…`, new hash `9cfc024f…`. One millisecond, an entirely
+Base hash `2a150a3e…`, new hash `42538ad5…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -112,7 +112,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "e1667ac21b6176340f0ec8a8373cfb84d3cb4c63114ac23e3532acca4bad9091", "run_id": "run-e1667ac21b617634"}
+{"computation_hash": "b62322b75bb9a21bfb2e0cf0e04c1cf33dcf5a0a39b1bd06153277dbb06d2246", "run_id": "run-b62322b75bb9a21b"}
 ```
 
 Now compare:
@@ -122,7 +122,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-ed5f2c609a37ce57", "metric_differences": {}, "right_run_id": "run-e1667ac21b617634", "same_computation": false}
+{"left_run_id": "run-2a150a3e09f5ac0e", "metric_differences": {}, "right_run_id": "run-b62322b75bb9a21b", "same_computation": false}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -202,10 +202,10 @@ genuinely valuable property and it is the only one on offer.
 When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
-engine 1.0.0
+engine 2.0.0-dev.1
 snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash c0d829b021fc64cec9d4e96f5f2a6848502cf06273943690de7bfc7e7b1d257d
+computation_hash 8634a4bec5c50df6b0ec013e5ee36d3d8b59f90bec75fa83d8588980413d4ee6
 ```
 
 With those, anyone holding the same two input files can reproduce your result

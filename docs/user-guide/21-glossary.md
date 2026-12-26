@@ -79,7 +79,7 @@ left short, so a battery never carries load a live source could reach.
 
 **Engine version.** Reported by `dc-twin --version`, by `/health/live` and in
 every result. Hashes are only comparable within one version. The runs in this
-guide are from engine version `1.0.0`.
+guide are from engine version `2.0.0-dev.1`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is
