@@ -1,0 +1,430 @@
+{
+  "alarms": [
+    {
+      "causal_event_id": "event-002-utility-a-failure",
+      "code": "component_failed",
+      "component_id": "utility-a",
+      "id": "alarm-0001-component-failed",
+      "message": "utility-a entered the modeled failed state.",
+      "severity": "critical",
+      "time_ms": 60000
+    }
+  ],
+  "computation_hash": "2e9ce5d7834eeda0dde27fe05e20242de7043fcefdf6550ed0ce3616b8de7245",
+  "engine_version": "1.0.0",
+  "explanations": {
+    "interruption_duration_ms": {
+      "event_refs": [
+        "event-001-close-transfer-cords",
+        "event-002-utility-a-failure"
+      ],
+      "formula": "sum(segment_duration_ms where unserved_w > 0)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+      ],
+      "summary": "Duration of intervals with any modeled unserved load."
+    },
+    "modeled_redundancy_state": {
+      "event_refs": [
+        "event-001-close-transfer-cords",
+        "event-002-utility-a-failure"
+      ],
+      "formula": "worst observed deterministic segment state",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+      ],
+      "summary": "Scenario evidence only; it is not a Tier or code-compliance classification."
+    },
+    "peak_stranded_capacity_w": {
+      "event_refs": [
+        "event-001-close-transfer-cords",
+        "event-002-utility-a-failure"
+      ],
+      "formula": "max(min(unserved_w, available_source_capacity_w - used_source_capacity_w))",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+      ],
+      "summary": "Capacity isolated from unmet load; this is not ordinary spare margin."
+    },
+    "service_ratio_ppm": {
+      "event_refs": [
+        "event-001-close-transfer-cords",
+        "event-002-utility-a-failure"
+      ],
+      "formula": "round_half_up(served_energy_mj * 1_000_000 / demanded_energy_mj)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+      ],
+      "summary": "Scenario service ratio only; this is not annual availability."
+    },
+    "unserved_energy_mj": {
+      "event_refs": [
+        "event-001-close-transfer-cords",
+        "event-002-utility-a-failure"
+      ],
+      "formula": "sum(unserved_w * segment_duration_ms)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+      ],
+      "summary": "Integrated 0 mJ of unmet modeled demand."
+    }
+  },
+  "metrics": {
+    "demanded_energy_mj": 960000000000,
+    "interruption_count": 0,
+    "interruption_duration_ms": 0,
+    "minimum_served_w": 1600000,
+    "modeled_redundancy_state": "single_path",
+    "peak_demand_w": 1600000,
+    "peak_served_w": 1600000,
+    "peak_stranded_capacity_w": 0,
+    "served_energy_mj": 960000000000,
+    "service_ratio_ppm": 1000000,
+    "unserved_energy_mj": 0
+  },
+  "run_id": "run-2e9ce5d7834eeda0",
+  "scenario": {
+    "horizon_ms": 600000,
+    "label": "Utility A loss while both cords of both PDUs are closed",
+    "scenario_id": "GUIDE-2N-FEED-LOSS-BOTH-CORDS"
+  },
+  "scenario_hash": "8998479ac1bedf46f0b86d13ca98b5a50ec7945d54adb0ea46f77b419724c41b",
+  "schema_id": "dc-twin.simulation-result",
+  "schema_version": "1.0.0",
+  "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+  "telemetry": [
+    {
+      "component_id": "system",
+      "metric": "demand_w",
+      "quality": "synthetic",
+      "sequence": 0,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "served_w",
+      "quality": "synthetic",
+      "sequence": 1,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "unserved_w",
+      "quality": "synthetic",
+      "sequence": 2,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "ups-a",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 3,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "ups-b",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 4,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "utility-a",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 5,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "utility-b",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 6,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "it-load-1",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 7,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "it-load-2",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 8,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "system",
+      "metric": "modeled_redundancy_state",
+      "quality": "synthetic",
+      "sequence": 9,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "time_ms": 60000,
+      "unit": "state",
+      "value": "two_n"
+    },
+    {
+      "component_id": "system",
+      "metric": "demand_w",
+      "quality": "synthetic",
+      "sequence": 10,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "served_w",
+      "quality": "synthetic",
+      "sequence": 11,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "unserved_w",
+      "quality": "synthetic",
+      "sequence": 12,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "ups-a",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 13,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "ups-b",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 14,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "ups-a",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 15,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "utility-b",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 16,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "it-load-1",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 17,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "it-load-2",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 18,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "system",
+      "metric": "modeled_redundancy_state",
+      "quality": "synthetic",
+      "sequence": 19,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "time_ms": 600000,
+      "unit": "state",
+      "value": "single_path"
+    }
+  ],
+  "timeline": [
+    {
+      "battery_energy_mj": {
+        "ups-a": 432000000000,
+        "ups-b": 432000000000
+      },
+      "causal_event_ids": [
+        "event-001-close-transfer-cords"
+      ],
+      "connection_flow_w": {
+        "ats-a-to-transformer-a": 1600000,
+        "ats-b-to-transformer-b": 0,
+        "pdu-a-to-load-1-normal": 400000,
+        "pdu-a-to-load-1-transfer": 400000,
+        "pdu-a-to-load-2-normal": 400000,
+        "pdu-a-to-load-2-transfer": 400000,
+        "pdu-b-to-load-1-normal": 0,
+        "pdu-b-to-load-1-transfer": 0,
+        "pdu-b-to-load-2-normal": 0,
+        "pdu-b-to-load-2-transfer": 0,
+        "switchgear-a-to-ups-a": 1600000,
+        "switchgear-b-to-ups-b": 0,
+        "transformer-a-to-switchgear-a": 1600000,
+        "transformer-b-to-switchgear-b": 0,
+        "ups-a-to-pdu-a": 1600000,
+        "ups-b-to-pdu-b": 0,
+        "utility-a-to-ats-a": 1600000,
+        "utility-b-to-ats-b": 0
+      },
+      "demand_w": 1600000,
+      "end_ms": 60000,
+      "load_service_w": {
+        "it-load-1": 800000,
+        "it-load-2": 800000
+      },
+      "redundancy_state": "two_n",
+      "served_w": 1600000,
+      "source_power_w": {
+        "utility-a": 1600000,
+        "utility-b": 0
+      },
+      "start_ms": 0,
+      "state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0
+    },
+    {
+      "battery_energy_mj": {
+        "ups-a": 432000000000,
+        "ups-b": 432000000000
+      },
+      "causal_event_ids": [
+        "event-002-utility-a-failure"
+      ],
+      "connection_flow_w": {
+        "ats-a-to-transformer-a": 0,
+        "ats-b-to-transformer-b": 1600000,
+        "pdu-a-to-load-1-normal": 0,
+        "pdu-a-to-load-1-transfer": 0,
+        "pdu-a-to-load-2-normal": 0,
+        "pdu-a-to-load-2-transfer": 0,
+        "pdu-b-to-load-1-normal": 400000,
+        "pdu-b-to-load-1-transfer": 400000,
+        "pdu-b-to-load-2-normal": 400000,
+        "pdu-b-to-load-2-transfer": 400000,
+        "switchgear-a-to-ups-a": 0,
+        "switchgear-b-to-ups-b": 1600000,
+        "transformer-a-to-switchgear-a": 0,
+        "transformer-b-to-switchgear-b": 1600000,
+        "ups-a-to-pdu-a": 0,
+        "ups-b-to-pdu-b": 1600000,
+        "utility-b-to-ats-b": 1600000
+      },
+      "demand_w": 1600000,
+      "end_ms": 600000,
+      "load_service_w": {
+        "it-load-1": 800000,
+        "it-load-2": 800000
+      },
+      "redundancy_state": "single_path",
+      "served_w": 1600000,
+      "source_power_w": {
+        "ups-a": 0,
+        "utility-b": 1600000
+      },
+      "start_ms": 60000,
+      "state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0
+    }
+  ],
+  "transitions": [
+    {
+      "after_state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "alarms_cleared": [],
+      "alarms_raised": [],
+      "before_state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "event_id": "system.initialized",
+      "event_kind": "system_initialization",
+      "sequence": 0,
+      "target_id": null,
+      "time_ms": 0
+    },
+    {
+      "after_state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "alarms_cleared": [],
+      "alarms_raised": [],
+      "before_state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "event_id": "event-001-close-transfer-cords",
+      "event_kind": "atomic_transfer",
+      "sequence": 1,
+      "target_id": null,
+      "time_ms": 0
+    },
+    {
+      "after_state_hash": "da847d19f9bf197e5e51d81c54534070b0dca903b7b834a5371ed89bfe0496c7",
+      "alarms_cleared": [],
+      "alarms_raised": [
+        "alarm-0001-component-failed"
+      ],
+      "before_state_hash": "2473f54a30a3468fb58cea5510314af2a0d390bd5d2c38156a1030b12f5d1719",
+      "event_id": "event-002-utility-a-failure",
+      "event_kind": "component_failure",
+      "sequence": 2,
+      "target_id": "utility-a",
+      "time_ms": 60000
+    }
+  ]
+}

@@ -11,7 +11,7 @@ updates:
       # The test and release extras. None of it is a runtime dependency, so
       # an upgrade of any size only has to pass CI.
       dev-tools:
-        patterns: [build, httpx, mypy, pip-audit, pytest, pytest-cov, ruff, twine]
+        patterns: [build, httpx, jsonschema, mypy, pip-audit, pytest, pytest-cov, ruff, twine]
       # What the image runs to serve the API. pydantic is the validation
       # layer fastapi runs on, so the three are tested together. Dependabot
       # reads x.y.z by position: until fastapi and uvicorn reach 1.0, their

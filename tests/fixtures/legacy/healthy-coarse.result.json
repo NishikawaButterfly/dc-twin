@@ -1,0 +1,233 @@
+{
+  "alarms": [],
+  "computation_hash": "faac4a88d216976abcdf24b5b36af4d03c6a2d47755fbe59eaec7f12da0e62e2",
+  "engine_version": "1.0.0",
+  "explanations": {
+    "interruption_duration_ms": {
+      "event_refs": [],
+      "formula": "sum(segment_duration_ms where unserved_w > 0)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:REF-DC-2N-HEALTHY"
+      ],
+      "summary": "Duration of intervals with any modeled unserved load."
+    },
+    "modeled_redundancy_state": {
+      "event_refs": [],
+      "formula": "worst observed deterministic segment state",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:REF-DC-2N-HEALTHY"
+      ],
+      "summary": "Scenario evidence only; it is not a Tier or code-compliance classification."
+    },
+    "peak_stranded_capacity_w": {
+      "event_refs": [],
+      "formula": "max(min(unserved_w, available_source_capacity_w - used_source_capacity_w))",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:REF-DC-2N-HEALTHY"
+      ],
+      "summary": "Capacity isolated from unmet load; this is not ordinary spare margin."
+    },
+    "service_ratio_ppm": {
+      "event_refs": [],
+      "formula": "round_half_up(served_energy_mj * 1_000_000 / demanded_energy_mj)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:REF-DC-2N-HEALTHY"
+      ],
+      "summary": "Scenario service ratio only; this is not annual availability."
+    },
+    "unserved_energy_mj": {
+      "event_refs": [],
+      "formula": "sum(unserved_w * segment_duration_ms)",
+      "input_refs": [
+        "snapshot:reference-2n",
+        "scenario:REF-DC-2N-HEALTHY"
+      ],
+      "summary": "Integrated 0 mJ of unmet modeled demand."
+    }
+  },
+  "metrics": {
+    "demanded_energy_mj": 960000000000,
+    "interruption_count": 0,
+    "interruption_duration_ms": 0,
+    "minimum_served_w": 1600000,
+    "modeled_redundancy_state": "two_n",
+    "peak_demand_w": 1600000,
+    "peak_served_w": 1600000,
+    "peak_stranded_capacity_w": 0,
+    "served_energy_mj": 960000000000,
+    "service_ratio_ppm": 1000000,
+    "unserved_energy_mj": 0
+  },
+  "run_id": "run-faac4a88d216976a",
+  "scenario": {
+    "horizon_ms": 600000,
+    "label": "Healthy 2N reference operation",
+    "scenario_id": "REF-DC-2N-HEALTHY"
+  },
+  "scenario_hash": "a60be1d3949e28738e29d539afc00786758252c97c36e99df987205bdf1bd555",
+  "schema_id": "dc-twin.simulation-result",
+  "schema_version": "1.0.0",
+  "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",
+  "telemetry": [
+    {
+      "component_id": "system",
+      "metric": "demand_w",
+      "quality": "synthetic",
+      "sequence": 0,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "served_w",
+      "quality": "synthetic",
+      "sequence": 1,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1600000
+    },
+    {
+      "component_id": "system",
+      "metric": "unserved_w",
+      "quality": "synthetic",
+      "sequence": 2,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "ups-a",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 3,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "ups-b",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 4,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 432000000000
+    },
+    {
+      "component_id": "utility-a",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 5,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "utility-b",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 6,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "it-load-1",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 7,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "it-load-2",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 8,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "system",
+      "metric": "modeled_redundancy_state",
+      "quality": "synthetic",
+      "sequence": 9,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "time_ms": 600000,
+      "unit": "state",
+      "value": "two_n"
+    }
+  ],
+  "timeline": [
+    {
+      "battery_energy_mj": {
+        "ups-a": 432000000000,
+        "ups-b": 432000000000
+      },
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "ats-a-to-transformer-a": 800000,
+        "ats-b-to-transformer-b": 800000,
+        "pdu-a-to-load-1-normal": 400000,
+        "pdu-a-to-load-2-normal": 400000,
+        "pdu-b-to-load-1-normal": 400000,
+        "pdu-b-to-load-2-normal": 400000,
+        "switchgear-a-to-ups-a": 800000,
+        "switchgear-b-to-ups-b": 800000,
+        "transformer-a-to-switchgear-a": 800000,
+        "transformer-b-to-switchgear-b": 800000,
+        "ups-a-to-pdu-a": 800000,
+        "ups-b-to-pdu-b": 800000,
+        "utility-a-to-ats-a": 800000,
+        "utility-b-to-ats-b": 800000
+      },
+      "demand_w": 1600000,
+      "end_ms": 600000,
+      "load_service_w": {
+        "it-load-1": 800000,
+        "it-load-2": 800000
+      },
+      "redundancy_state": "two_n",
+      "served_w": 1600000,
+      "source_power_w": {
+        "utility-a": 800000,
+        "utility-b": 800000
+      },
+      "start_ms": 0,
+      "state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0
+    }
+  ],
+  "transitions": [
+    {
+      "after_state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "alarms_cleared": [],
+      "alarms_raised": [],
+      "before_state_hash": "362778558f48e21606829577e060f126e1568b80eb4c0b718db4d2f9502f2f40",
+      "event_id": "system.initialized",
+      "event_kind": "system_initialization",
+      "sequence": 0,
+      "target_id": null,
+      "time_ms": 0
+    }
+  ]
+}

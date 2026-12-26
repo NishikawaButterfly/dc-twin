@@ -1,0 +1,74 @@
+{
+  "schema_id": "dc-twin.electrical-design-snapshot",
+  "schema_version": "1.0.0",
+  "snapshot_id": "minimal",
+  "design_revision": "1",
+  "data_classification": "synthetic",
+  "provenance": {
+    "title": "Synthetic minimal topology",
+    "created_by": "test suite",
+    "method": "Hand-authored test fixture"
+  },
+  "units": {
+    "power": "W",
+    "energy": "mJ",
+    "time": "ms"
+  },
+  "assumptions": [
+    "Lossless active-power capacity."
+  ],
+  "components": [
+    {
+      "id": "source",
+      "label": "Synthetic source",
+      "kind": "utility",
+      "path": "A",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "bus",
+      "label": "Synthetic bus",
+      "kind": "switchgear",
+      "path": "A",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "load",
+      "label": "Synthetic load",
+      "kind": "load",
+      "path": "shared",
+      "capacity_w": 100,
+      "initial_status": "available",
+      "demand_w": 80,
+      "priority": 1,
+      "service_order": 1
+    }
+  ],
+  "connections": [
+    {
+      "id": "source-bus",
+      "from_component": "source",
+      "to_component": "bus",
+      "capacity_w": 100,
+      "initial_closed": true
+    },
+    {
+      "id": "bus-load",
+      "from_component": "bus",
+      "to_component": "load",
+      "capacity_w": 100,
+      "initial_closed": true
+    }
+  ],
+  "redundancy_groups": [
+    {
+      "id": "n",
+      "mode": "N",
+      "members": [
+        "source"
+      ]
+    }
+  ]
+}

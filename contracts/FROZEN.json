@@ -1,0 +1,9 @@
+{
+  "description": "The SHA-256 of each version 1 contract with LF line endings. A test reads CRLF line endings as LF, and fails when a file no longer matches its hash. A released JSON Schema is not edited: a change goes into a new version. The OpenAPI document is generated from the API, so its hash changes with the document.",
+  "sha256": {
+    "contracts/electrical-design-snapshot/v1/schema.json": "5ada6a236c05ee367485d1f34cafba07c917c59a33aed8e12bd6dcea4720e063",
+    "contracts/openapi/v1/openapi.json": "e61d1af51e46f3de9234620a7630e28443f10b7d84939a03b84255a39207ba8c",
+    "contracts/result/v1/schema.json": "30c31c598bb3e23e7b314e7ce52dc01fbc505385daf8c3f7f824c80ef52a80dc",
+    "contracts/scenario/v1/schema.json": "f9c7e39ffba968887c3c5edbd12b094059f36318ac75892cfcb1205411d518cc"
+  }
+}

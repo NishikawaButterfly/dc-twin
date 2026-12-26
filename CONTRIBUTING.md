@@ -28,6 +28,7 @@ python scripts/check_versions.py
 ruff format --check --diff .
 ruff check .
 mypy src
+python scripts/check_contracts.py
 pytest --cov=dc_twin --cov-branch --cov-report=term-missing
 python -m build
 twine check dist\*
@@ -35,13 +36,17 @@ python scripts/check_versions.py dist\*.whl
 pip-audit
 ```
 
-When the first check fails, it prints the command that regenerates the contract, `uv run python scripts/generate_openapi.py`. That is the command for uv, the tool CI uses; in the environment above, the same command is `python scripts/generate_openapi.py`.
+When the first check fails, it prints the command that regenerates the contract, `uv run python scripts/generate_openapi.py`. That is the command for uv, the tool CI uses; in the environment above, the same command is `python scripts/generate_openapi.py`. A regenerated contract also needs its new SHA-256 in `contracts/FROZEN.json`.
 
-Do not commit virtual environments, generated results, database volumes, credentials, or local environment files.
+The tests that validate documents against the JSON Schemas are skipped when `jsonschema`, which the `test` extra installs, is missing. CI sets `DC_TWIN_REQUIRE_SCHEMA_TESTS=1`, and they then fail instead.
+
+Do not commit virtual environments, generated results, database volumes, credentials, or local environment files. The exception is `tests/fixtures/legacy/`, which keeps results of engine 1.0.0 to compare later ones with.
 
 ## Contracts and compatibility
 
-Input and output files must validate against the JSON Schemas in `contracts/`. Contract changes require:
+Input and output files must validate against the JSON Schemas in `contracts/`. `scripts/check_contracts.py` validates every JSON file in `docs/`, `examples/` and `tests/`, except the ones it lists because no contract governs them, and the result of each reference scenario. [`contracts/ERRATA.md`](contracts/ERRATA.md) lists where the version 1 parser and schemas differ.
+
+A released contract does not change: `contracts/FROZEN.json` pins each one by the SHA-256 that it has with LF line endings, and a test fails when a file no longer matches. The exception is the OpenAPI document, which follows the API it is generated from. Contract changes require:
 
 1. an architecture decision record;
 2. new or updated positive and negative contract tests;
@@ -60,7 +65,7 @@ Breaking changes use a new contract directory and schema version. Existing versi
 
 So the first entry after a release needs a new `.dev` version. Until then, a change without an entry, such as a dependency update, leaves the version as it is, and a build with that change has the version of the release. To avoid that, give the first change after a release an entry and a `.dev` version.
 
-After changing the package version, regenerate the OpenAPI contract, which states it, and install the package again, which `uv run` and `uv sync` do by themselves. The check says when either is missing, and names each line of a document where it finds the former version.
+After changing the package version, regenerate the OpenAPI contract, which states it, and install the package again, which `uv run` and `uv sync` do by themselves. The check says when either is missing, and names each line of a document where it finds the former version. The new contract also needs its SHA-256 in `contracts/FROZEN.json`, and a test fails until it is there.
 
 A new engine version also changes every computation hash and every run ID. The check does not read those, or images. So besides changing the lines that it names, repeat the runs that the documents quote, and renew the screenshot in `README.md`, `assets/screenshots/web-explorer.png`, which shows the engine version.
 

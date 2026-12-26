@@ -209,11 +209,14 @@ python scripts/check_reference_results.py
 ```
 
 ```text
-Validated 3 contracts, 3 reference snapshots, and 5 reference scenarios.
+Validated 3 contracts, 22 committed documents, and the results of 5 reference scenarios.
 ```
 
-followed by the full metric dump for all five scenarios. If that command
-disagrees with the table above, you are on a different engine version.
+followed by the full metric dump for all five scenarios. The first command
+validates each snapshot, scenario and result file in `docs/`, `examples/` and
+`tests/` against its JSON Schema, so its count of documents grows as fixtures
+are added. It does not read the examples written out in these chapters. If the
+metrics disagree with the table above, you are on a different engine version.
 
 ## Using them as templates
 
