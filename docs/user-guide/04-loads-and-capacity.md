@@ -54,7 +54,8 @@ in priority:
 | `it-load-lab` | 300,000 W | 3 | 1 |
 
 Two `load_step` events reduce demand later: the lab load drops to zero at
-120,000 ms, and the normal load drops to 150,000 W at 240,000 ms.
+120,000 ms, and the normal load drops to 150,000 W at 240,000 ms. Both files are
+in [`fixtures/`](fixtures/):
 
 ```powershell
 dc-twin run guide-priority.snapshot.json priority.scenario.json --output results/priority.json

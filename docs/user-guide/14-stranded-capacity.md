@@ -59,8 +59,8 @@ Build one deliberately. Two 1.2 MW utilities feeding a 1 MW load, but:
 ```
 
 The snapshot declares `{"id": "source-pair", "mode": "TWO_N", "members":
-["utility-a", "utility-b"]}` and validates without complaint. Run it with no
-events at all:
+["utility-a", "utility-b"]}` and validates without complaint. It is in
+[`fixtures/`](fixtures/), with a scenario that has no events at all. Run it:
 
 ```powershell
 dc-twin run guide-strand.snapshot.json strand.scenario.json --output results/strand.json

@@ -141,7 +141,7 @@ from the minimum. Both follow demand, not health. Chapter 4 shows
 A defensible sentence looks like this:
 
 > In scenario `GUIDE-2N-MAINT-OVERLAP` on snapshot `guide-2n`
-> (`snapshot_hash c6c6f0…`), over a 600,000 ms horizon, the model reports
+> (`snapshot_hash bc70c2…`), over a 600,000 ms horizon, the model reports
 > 72,000,000,000 mJ (20.0 kWh) of unserved demand, arising from a single
 > 72,000 ms period beginning at 168,000 ms when UPS A depleted while PDU B was
 > in its maintenance window.
