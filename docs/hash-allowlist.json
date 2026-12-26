@@ -1,4 +1,11 @@
 {
+  "CHANGELOG.md": {
+    "71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0": "The computation hash that the 1.0.0 engine gives for REF-DC-2N-001.",
+    "7c384ec1d8819490194ed8f6a34911bf142f0c61fc6f98c23a06a724bca6c666": "The computation hash that the 1.0.0 engine gives for REF-DC-2N-GEN-SUCCESS.",
+    "1f1e00ac43d257059830ab0ebb1e05c60941edb68ae1111f62cc23484775f7b8": "The computation hash that the 1.0.0 engine gives for REF-DC-2N-HEALTHY.",
+    "c7be0bbf239dc8b1a99f8a911de55e1a127767233edaea2cb51fd9056858b78f": "The computation hash that the 1.0.0 engine gives for REF-DC-NP1-001.",
+    "ccc58e6ac828e6e06d961eaa7f30455ee2977442a52c0da57b7e6ccfbed7bffb": "The computation hash that the 1.0.0 engine gives for REF-DC-N-001."
+  },
   "docs/API.md": {
     "run-0123456789abcdef": "The run ID of a made-up run, in the example of a replay.",
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": "The computation hash of the same made-up run.",

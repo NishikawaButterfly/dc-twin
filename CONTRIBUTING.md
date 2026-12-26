@@ -30,6 +30,7 @@ ruff check .
 mypy src
 python scripts/check_contracts.py
 python scripts/check_docs.py
+python scripts/update_golden.py --check
 pytest --cov=dc_twin --cov-branch --cov-report=term-missing
 python -m build
 twine check dist\*
@@ -68,7 +69,14 @@ So the first entry after a release needs a new `.dev` version. Until then, a cha
 
 After changing the package version, regenerate the OpenAPI contract, which states it, and install the package again, which `uv run` and `uv sync` do by themselves. The check says when either is missing, and names each line of a document where it finds the former version. The new contract also needs its SHA-256 in `contracts/FROZEN.json`, and a test fails until it is there.
 
-A new engine version also changes every computation hash and every run ID. The check does not read those, or images. So besides changing the lines that it names, run `python scripts/rebase_doc_hashes.py`, as [described below](#hashes-links-and-paths-in-the-documents), and renew the screenshot in `README.md`, `assets/screenshots/web-explorer.png`, which shows the engine version.
+A new engine version also changes every computation hash and every run ID. The check does not read those, or images. So besides changing the lines that it names:
+
+1. Run `python scripts/update_golden.py`, as [described below](#engine-version).
+2. Run `python scripts/rebase_doc_hashes.py`, as [described below](#hashes-links-and-paths-in-the-documents).
+
+The screenshot in `README.md`, `assets/screenshots/web-explorer.png`, shows the engine version too. Renew it for each release. Between releases it can show an earlier version.
+
+For each release, after those two steps, also name the engine version in the heading "This engine" of the "Changed results" table in `CHANGELOG.md`, and list the hashes of that column in `docs/hash-allowlist.json`. Otherwise `rebase_doc_hashes.py` replaces them when the engine version changes again.
 
 In `README.md` and `docs/`, the check goes by the words right before a version number of three parts or more, such as 0.2.0:
 
@@ -77,9 +85,21 @@ In `README.md` and `docs/`, the check goes by the words right before a version n
 
 The check does not see a version that is stated in another way. For an earlier version, write "the 0.2.0 release", "since 0.2.0" or "the 1.0.0 engine". For the engine of another product, leave "engine" out, as in "Docker 23.0.0".
 
+## Engine version
+
+The engine version says what can differ between results for the same inputs. [ADR 0003](adr/0003-engine-version.md) has the rules. The content of a result is the result without `run_id`, `computation_hash` and `engine_version`.
+
+`examples/synthetic/expected/golden-computations.json` has the hashes of the content and of the inputs of each scenario in the repository. A test fails when one of them moves. After a change on purpose:
+
+1. When the content of a run moved, set the next `-dev.N` of a MAJOR version in `src/dc_twin/version.py`, such as `2.0.0-dev.2` after `2.0.0-dev.1`, or `3.0.0-dev.1` after `2.4.0`. When a run that stopped now gives a result and no content moved, a MINOR version is enough. When only inputs moved, leave the version.
+2. Run `python scripts/update_golden.py`. It writes nothing when the version does not allow what moved.
+3. Name the runs whose content moved, and the reason, under "Changed results" in `CHANGELOG.md`.
+
+Change inputs and the engine in separate commits: when the inputs of a run move, the script cannot tell what the engine changed. When a change of the engine moves no pinned run, add a scenario that it moves.
+
 ## Determinism and test evidence
 
-Every behavioral change should include a test that proves the intended result and a failure-path test where applicable. Reference-scenario metrics must also be checked against the hand calculations in [Reference Scenario](docs/REFERENCE_SCENARIO.md). Replaying identical canonical inputs with the same engine version must produce the same computation hash.
+Every behavioral change should include a test that proves the intended result and a failure-path test where applicable. Reference-scenario metrics must also be checked against the hand calculations in [Reference Scenario](docs/REFERENCE_SCENARIO.md). Replaying identical canonical inputs with the same released engine version must produce the same computation hash.
 
 ## Hashes, links and paths in the documents
 

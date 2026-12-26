@@ -68,8 +68,8 @@ the horizon you chose.
 **Design snapshot.** The topology document: components, connections, ratings,
 initial states, redundancy groups, provenance, assumptions.
 
-**Determinism.** Same canonical inputs and engine version produce the same
-computation hash, always. Not accuracy — a wrong input reproduces exactly.
+**Determinism.** Same canonical inputs and released engine version produce the
+same computation hash. Not accuracy — a wrong input reproduces exactly.
 
 **Eligible source.** An available utility, a running generator, or a qualifying
 battery UPS. Sources fall into two classes: live (utilities and running
@@ -78,8 +78,10 @@ allocated from the live class first and from the stored class only for what is
 left short, so a battery never carries load a live source could reach.
 
 **Engine version.** Reported by `dc-twin --version`, by `/health/live` and in
-every result. Hashes are only comparable within one version. The runs in this
-guide are from engine version `1.0.0`.
+every result. Hashes are only comparable within one version, and
+[chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
+says what else can differ between two. The runs in this
+guide are from engine version `2.0.0-dev.1`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is

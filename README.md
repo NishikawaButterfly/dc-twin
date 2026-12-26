@@ -22,7 +22,7 @@ and disappear when the machine stops itself.
 - Records SHA-256 replay and state hashes plus a formula-level explanation for each metric, so the same inputs and model version reproduce the same result hash.
 - Serves stored runs through a read-only FastAPI application, a dependency-free web page, and immutable PostgreSQL records with Alembic migrations. The API exposes only the bundled reference scenarios and accepts no arbitrary topology.
 
-The simulation kernel imports no web or database framework. Contracts, the full model rules, and the two [architecture decision records](adr/) are documented under [docs/](docs/).
+The simulation kernel imports no web or database framework. Contracts, the full model rules, and the three [architecture decision records](adr/) are documented under [docs/](docs/).
 
 ## Example scenario
 

@@ -14,7 +14,7 @@ The OpenAPI document is served at `/api/v1/openapi.json` and interactive documen
 - Errors use `application/problem+json` in the RFC 9457 Problem Details shape.
 - Every response carries `X-Request-ID`. A valid client-supplied `X-Request-ID` is echoed; otherwise the server creates one.
 - `run_id` is content-addressed as `run-` plus the first 16 hexadecimal characters of the computation hash.
-- `engine_version` is the version of the simulation engine. The version of the dc-twin package is `info.version` in the OpenAPI document. The two move separately.
+- `engine_version` is the version of the simulation engine. The version of the dc-twin package is `info.version` in the OpenAPI document. The two move separately. [ADR 0003](../adr/0003-engine-version.md) says what another engine version means for a result.
 
 ## Reference-scenario catalog
 
@@ -26,7 +26,7 @@ Response: `200 OK`
 
 ```json
 {
-  "engine_version": "1.0.0",
+  "engine_version": "2.0.0-dev.1",
   "data_classification": "synthetic",
   "disclaimer": "Deterministic active-power capacity simulation; not AC power flow, protection, safety, control, or certification.",
   "scenarios": [
@@ -143,7 +143,7 @@ Responses:
 - `404 run.not_found` when the original run is not retained.
 - `409 replay.input_unavailable` when the run exists but its immutable reference fixture is unavailable in the current engine build.
 
-A `matches=false` response is evidence of semantic drift and should fail a release or operational verification. It is never silently coerced to success.
+A `matches=false` response is never silently coerced to success. The computation hash covers `engine_version`, so compare the version in the retained result with the one that `/health/live` gives. When they are the same, the mismatch is evidence of semantic drift and should fail a release or operational verification. When they differ, the hashes cannot match, and the mismatch says nothing more.
 
 ## Export synthetic telemetry
 
@@ -170,14 +170,14 @@ Returns `404 run.not_found` when the run is not retained.
 Process-level health. It does not test PostgreSQL.
 
 ```json
-{"status":"live","engine_version":"1.0.0"}
+{"status":"live","engine_version":"2.0.0-dev.1"}
 ```
 
 ### `GET /health/ready`
 
 Dependency readiness. The memory adapter is immediately ready; the PostgreSQL adapter executes a minimal database query.
 
-- `200 OK`: `{"status":"ready","engine_version":"1.0.0"}`
+- `200 OK`: `{"status":"ready","engine_version":"2.0.0-dev.1"}`
 - `503 Service Unavailable`: `{"status":"not_ready"}`
 
 ## Problem Details

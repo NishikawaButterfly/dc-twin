@@ -100,7 +100,7 @@ For PostgreSQL deployments:
 4. After restore, verify readiness, retrieve a known run, and execute replay against its computation hash.
 5. Keep recovery credentials separate from application credentials.
 
-A computation hash can reveal post-restore drift; it does not replace a database backup or authenticate the backup's origin.
+Replay with the engine version that wrote the run, because another one gives another hash. A computation hash can then reveal post-restore drift; it does not replace a database backup or authenticate the backup's origin.
 
 ## Observability
 
@@ -136,7 +136,9 @@ Validate the run-ID syntax and deployment instance. In memory mode, the record m
 
 ### Replay reports a mismatch
 
-Remove the instance from release promotion, preserve the original result and logs, record engine/package/image versions, and reproduce against the same canonical inputs. Compare contract version, event ordering, integer calculations, dependency changes, and serialization behavior. Do not overwrite the historical result or dismiss the mismatch as rounding.
+Compare the `engine_version` of the retained result with the one that `/health/live` gives. When they differ, the hashes cannot match: replay with the image that wrote the result, or compare the metrics.
+
+When they are the same, remove the instance from release promotion, preserve the original result and logs, record engine/package/image versions, and reproduce against the same canonical inputs. Compare contract version, event ordering, integer calculations, dependency changes, and serialization behavior. Do not overwrite the historical result or dismiss the mismatch as rounding.
 
 ### Resource-limit errors increase
 
@@ -149,7 +151,7 @@ Determine whether callers are accidentally using the wrong endpoint or intention
 3. Build and scan the candidate image from a reviewed commit.
 4. Apply migrations in a non-production environment.
 5. Run the reference scenarios and compare exact acceptance metrics.
-6. Replay retained representative runs where the contract promises compatibility.
+6. Replay retained representative runs when the engine version stays the same. When it changes, each replay reports a mismatch: read what the step between the versions can change in [ADR 0003](../adr/0003-engine-version.md), and compare metrics.
 7. Verify API, CSV export, UI, liveness, readiness, and security headers.
 8. Deploy with a rollback window and monitor error and replay signals.
 

@@ -319,16 +319,18 @@ current engine build. Usually an engine upgrade.
 
 ### A replay that reports `matches: false`
 
-Exit code 5 from the CLI, or `"matches": false` from the API. This is evidence
-of semantic drift and should fail a release gate. Check, in order:
+Exit code 5 from the CLI, or `"matches": false` from the API. Check, in order:
 
 1. **Engine version.** `dc-twin --version`, `GET /health/live` or any result's
-   `engine_version`. Different versions are expected to produce different
-   hashes.
+   `engine_version`. Different versions give different hashes, whether or not
+   anything else moved.
+   [Chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
+   says what else can differ.
 2. **The inputs.** Compare `snapshot_hash` and `scenario_hash` against the
    stored result. A one-character edit to a label moves the hash.
 3. **Neither.** If the version and both input hashes match and the computation
-   hash does not, that is a genuine determinism defect. Report it.
+   hash does not, that is semantic drift. It should fail a release gate. With a
+   released version it is a defect: report it.
 
 ## Problems with no error message
 
