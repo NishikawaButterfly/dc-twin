@@ -106,7 +106,7 @@ raise `engine.power_balance` rather than emit the segment.
 
 ### `load_service_w`
 
-Per-load allocation for this interval. This is where the sequential priority
+Per-load allocation for this interval. This is where the priority
 policy from chapter 4 becomes visible — a starved load shows `0` while its
 peers show their full demand.
 
@@ -121,8 +121,8 @@ This map is also where you see which UPS units are acting as batteries — but
 read the value, not the key. A `ups-*` key with a positive value is a unit
 discharging. A `ups-*` key at `0 W` is a unit that was islanded from its own
 upstream feed, was therefore eligible to discharge, and was not called on
-because a live source could reach the load. Stored energy is the last source
-class the allocation reaches for, so that second case is the common one on a
+because the live sources could supply everything that is served. Stored energy is
+the last source class the allocation reaches for, so that second case is the common one on a
 redundant topology.
 
 ### `connection_flow_w`
@@ -132,7 +132,8 @@ over-read.
 
 **These are feasible flows from a max-flow solution, not predicted currents.**
 The solver finds *an* allocation that satisfies every rating; it does not find
-*the* allocation that a real network would produce. Recall from chapter 3 what
+*the* allocation that a real network would produce. When several routings give
+the loads the same power, the order of the IDs decides which one you see. Recall from chapter 3 what
 this looks like on a symmetric dual-cord load with 1 MW cords:
 
 ```text

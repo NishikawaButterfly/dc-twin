@@ -51,7 +51,13 @@ because contradictory events are rejected:
 ```
 
 One component, one event, per timestamp. Transfers are exempt from that rule
-because they target connections rather than components.
+because they target connections rather than components. They have a rule of their
+own: at one timestamp, one transfer cannot open a connection that another closes.
+The event ID would otherwise decide which of the two holds.
+
+```json
+{"detail": "Transfers at 60000 ms both open and close pdu-a-to-load-1-transfer.", "error_code": "scenario.contradictory_transfers"}
+```
 
 ### Service is evaluated after the whole group
 

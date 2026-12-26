@@ -549,6 +549,7 @@ def _validate_event_references(events: tuple[Event, ...], snapshot: Snapshot) ->
     components = snapshot.component_by_id
     connections = snapshot.connection_by_id
     component_events: set[tuple[int, str]] = set()
+    switched: dict[tuple[int, str], bool] = {}
     for event in events:
         if event.component_id is not None:
             component = components.get(event.component_id)
@@ -591,6 +592,12 @@ def _validate_event_references(events: tuple[Event, ...], snapshot: Snapshot) ->
                 raise TopologyError(
                     "scenario.unknown_connection",
                     f"Event {event.id} references unknown connection {connection_id}.",
+                )
+            closes = connection_id in event.close_connection_ids
+            if switched.setdefault((event.time_ms, connection_id), closes) is not closes:
+                raise TopologyError(
+                    "scenario.contradictory_transfers",
+                    f"Transfers at {event.time_ms} ms both open and close {connection_id}.",
                 )
 
 

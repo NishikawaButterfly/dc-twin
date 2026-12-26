@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from dc_twin.canonical import sha256_json
-from dc_twin.capacity import CapacityFlowSummary, initial_state, solve_capacity
+from dc_twin.capacity import CapacityFlowSummary, initial_state, solve_capacity, stored_split_ranges
 from dc_twin.errors import ContractError, InvariantError, TopologyError
 from dc_twin.models import (
     Availability,
@@ -117,6 +117,7 @@ class _Run:
         self.sequence = 0
         self.current_time = 0
         self.causes = ["system.initialized"]
+        self.split_explanation: dict[str, Any] | None = None
         initial_raised, _initial_cleared = _service_alarms(
             self.alarms,
             time_ms=0,
@@ -215,6 +216,29 @@ class _Run:
         )
         self.causes = [event_id]
 
+    def note_stored_split(self) -> None:
+        """Keep the ranges of the first interval in which UPS units can share their supply."""
+
+        if self.split_explanation is not None or self.summary.stored_split_unique:
+            return
+        ranges = stored_split_ranges(self.snapshot, self.state)
+        self.split_explanation = {
+            "formula": (
+                "min_w = stored supply - what the other UPS units can supply together; "
+                "max_w = what this UPS can supply alone"
+            ),
+            "input_refs": [
+                f"component:{ups_id} min_w={least} max_w={most}"
+                for ups_id, (least, most) in ranges.items()
+            ],
+            "event_refs": list(self.causes),
+            "summary": (
+                f"From {self.current_time} ms on, the power of {len(ranges)} UPS units can be "
+                "split in more than one way, and their IDs decide the split. With other IDs a "
+                "battery can last for another time, and a load can receive other energy after that."
+            ),
+        }
+
     def _raise_internal_alarm(self, kind: str, component_id: str, event_id: str) -> str:
         if kind == "ups_low_energy":
             self.state.low_energy_alarm_raised.add(component_id)
@@ -285,6 +309,7 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
             raise InvariantError("engine.time_regression", "Simulation time moved backwards.")
         if boundary > run.current_time:
             duration_ms = boundary - run.current_time
+            run.note_stored_split()
             _integrate_batteries(run.state, run.summary, duration_ms)
             accumulator.add_segment(run.summary, duration_ms)
             timeline.append(
@@ -318,6 +343,9 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
     _assert_energy_balance(accumulator)
     metrics = _build_metrics(accumulator)
     explanations = _build_explanations(snapshot, scenario, metrics)
+    if run.split_explanation is not None:
+        run.split_explanation["input_refs"][:0] = explanations["unserved_energy_mj"]["input_refs"]
+        explanations["stored_split_not_unique"] = run.split_explanation
     semantic_result: dict[str, Any] = {
         "schema_id": "dc-twin.simulation-result",
         "schema_version": "1.0.0",

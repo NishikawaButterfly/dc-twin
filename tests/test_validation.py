@@ -11,6 +11,7 @@ from tests.helpers import (
     generator_snapshot_data,
     minimal_scenario_data,
     minimal_snapshot_data,
+    reference_scenario_data,
     reference_snapshot_data,
     status_event,
 )
@@ -347,6 +348,39 @@ class ScenarioValidationTests(unittest.TestCase):
         )
         with self.assertRaises(TopologyError):
             parse_scenario(wrong_target, self.snapshot)
+
+    def test_transfers_of_one_time_may_not_open_and_close_the_same_connection(self) -> None:
+        # The order of the event IDs would otherwise decide which of the two stays.
+        def scenario(*transfers: tuple[str, int, list[str], list[str]]) -> dict[str, object]:
+            data = reference_scenario_data("healthy.scenario.json")
+            data["events"] = [
+                {
+                    "id": event_id,
+                    "time_ms": time_ms,
+                    "kind": "atomic_transfer",
+                    "open_connection_ids": opened,
+                    "close_connection_ids": closed,
+                }
+                for event_id, time_ms, opened, closed in transfers
+            ]
+            return data
+
+        snapshot = parse_snapshot(reference_snapshot_data())
+        tie = "pdu-a-to-load-1-transfer"
+        other = "pdu-a-to-load-2-transfer"
+        for first, second in (("a", "b"), ("b", "a")):
+            with self.assertRaises(TopologyError) as caught:
+                parse_scenario(
+                    scenario((first, 100, [tie], []), (second, 100, [], [other, tie])),
+                    snapshot,
+                )
+            self.assertEqual(caught.exception.code, "scenario.contradictory_transfers")
+            self.assertIn(tie, str(caught.exception))
+        for accepted in (
+            scenario(("a", 100, [tie], []), ("b", 200, [], [tie])),
+            scenario(("a", 100, [tie], []), ("b", 100, [tie], [other])),
+        ):
+            self.assertEqual(len(parse_scenario(accepted, snapshot).events), 2)
 
     def test_atomic_transfer_and_load_step_are_strict(self) -> None:
         overlap = minimal_scenario_data(

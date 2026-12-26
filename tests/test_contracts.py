@@ -749,6 +749,16 @@ class SchemaTests(unittest.TestCase):
                         parse(kind, broken)
 
     @needs_jsonschema
+    def test_a_result_that_reports_its_stored_split_validates(self) -> None:
+        # The entry is in the open map of explanations, so version 1 of the schema admits it.
+        fixture = "tests/fixtures/allocation/stored-split.{}.json"
+        snapshot = parse_snapshot(read_json(fixture.format("snapshot")))
+        result = simulate(snapshot, parse_scenario(read_json(fixture.format("scenario")), snapshot))
+        self.assertIn("stored_split_not_unique", result["explanations"])
+        errors_in = self.validator_for("made-up.result.json", result)
+        self.assertEqual(list(errors_in(result)), [])
+
+    @needs_jsonschema
     def test_parser_and_schemas_differ_as_the_errata_say(self) -> None:
         snapshot, scenario = minimal_snapshot_data(), scenario_with_events()
         # The largest group has every component as a member, the load included.

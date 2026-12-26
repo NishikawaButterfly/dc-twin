@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import random
 import unittest
 from collections.abc import Sequence
 from typing import Any
@@ -13,13 +14,21 @@ from dc_twin.validation import parse_scenario, parse_snapshot
 from tests.helpers import (
     ROOT,
     active_alarms,
+    best_assignment,
     generator_snapshot_data,
     minimal_scenario_data,
     minimal_snapshot_data,
+    network_data,
+    random_network,
     reference_scenario_data,
     reference_snapshot_data,
+    renamed,
+    seeded,
     served_at,
+    shuffled_names,
     status_event,
+    three_by_three,
+    three_feeds,
 )
 
 
@@ -630,6 +639,207 @@ class OverlappingStatesTests(unittest.TestCase):
         served = served_at(result)
         self.assertEqual([served[time_ms] for time_ms in range(0, 600, 100)], [80, *[0] * 4, 80])
         self.assertEqual(result["timeline"][-1]["source_power_w"], {"reserve": 80, "source": 0})
+
+
+SPLIT = "stored_split_not_unique"
+
+
+class RenamingTests(unittest.TestCase):
+    """What a load receives does not depend on names, unless the result reports the split."""
+
+    def run_both(self, *documents: dict[str, Any]) -> dict[str, Any]:
+        design, scenario = documents
+        snapshot = parse_snapshot(design)
+        return simulate(snapshot, parse_scenario(scenario, snapshot))
+
+    def allocation_run(
+        self, name: str, names: dict[str, str] | None = None, **fields: Any
+    ) -> dict[str, Any]:
+        design, scenario = (
+            renamed(
+                load_path_strict(ROOT / f"tests/fixtures/allocation/{name}.{kind}.json"),
+                names or {},
+            )
+            for kind in ("snapshot", "scenario")
+        )
+        return self.run_both(design, scenario | fields)
+
+    def served_energy(self, result: dict[str, Any]) -> dict[str, int]:
+        energy: dict[str, int] = {}
+        for segment in result["timeline"]:
+            duration_ms = segment["end_ms"] - segment["start_ms"]
+            for load, power_w in segment["load_service_w"].items():
+                energy[load] = energy.get(load, 0) + power_w * duration_ms
+        return energy
+
+    def test_a_run_of_two_feeds_serves_both_loads_under_either_name(self) -> None:
+        swap = {"utility-1": "utility-2", "utility-2": "utility-1"}
+        for names in ({}, swap):
+            metrics = self.allocation_run("two-feeds", names)["metrics"]
+            self.assertEqual(metrics["served_energy_mj"], 200_000)
+            self.assertEqual(metrics["unserved_energy_mj"], 0)
+            self.assertEqual(metrics["peak_stranded_capacity_w"], 0)
+
+    def test_three_feeds_lose_nothing_for_the_rest_of_a_run_when_a_path_is_lost(self) -> None:
+        loss = status_event(60_000, "component_failure", "pdu-c")
+        run = {"horizon_ms": 600_000, "resolution_ms": 600_000}
+        result = self.run_both(three_feeds(), minimal_scenario_data(events=[loss]) | run)
+        self.assertEqual(result["metrics"]["unserved_energy_mj"], 0)
+
+    def test_whole_runs_serve_the_best_assignment_of_a_network(self) -> None:
+        for cells in (
+            (1, 1, 0, 1, 0, 0, 0, 0, 1),
+            (1, 1, 1, 1, 0, 0, 0, 1, 0),
+            (0, 1, 1, 1, 1, 0, 0, 1, 0),
+            (1, 1, 1, 1, 0, 0, 1, 0, 0),
+        ):
+            best = best_assignment(cells)
+            expected = {f"load-{column}": 1_000 * power_w for column, power_w in enumerate(best)}
+            served = [
+                self.served_energy(
+                    self.run_both(three_by_three(cells, names), minimal_scenario_data())
+                )
+                for names in itertools.permutations((1, 2, 3))
+            ]
+            with self.subTest(cells=cells):
+                self.assertEqual(served, [expected] * 6)
+
+    def test_a_battery_stays_full_while_the_grid_can_serve_both_loads(self) -> None:
+        for x, y in (("utility-1", "utility-2"), ("utility-2", "utility-1")):
+            design = network_data(
+                [
+                    (x, "utility", 100),
+                    (y, "utility", 100),
+                    ("bus-x", "switchgear", 100),
+                    ("bus-y", "switchgear", 100),
+                    ("ups", "ups", 100, {"usable_energy_mj": 100_000}),
+                    ("l1", "load", 100),
+                    ("l2", "load", 100),
+                ],
+                [
+                    (x, "bus-x", 100),
+                    (y, "bus-y", 100),
+                    ("bus-x", "l1", 100),
+                    ("bus-y", "l1", 100),
+                    ("bus-x", "l2", 100),
+                    ("ups", "l2", 100),
+                ],
+            )
+            losses = [
+                status_event(1_000, "component_failure", utility) | {"id": f"loss-of-{utility}"}
+                for utility in (x, y)
+            ]
+            result = self.run_both(
+                design, minimal_scenario_data(events=losses) | {"horizon_ms": 2_000}
+            )
+            timeline = result["timeline"]
+            before = [segment for segment in timeline if segment["end_ms"] <= 1_000]
+            after = [segment for segment in timeline if segment["start_ms"] >= 1_000]
+            with self.subTest(bus_x_is_fed_by=x):
+                self.assertEqual({item["battery_energy_mj"]["ups"] for item in before}, {100_000})
+                self.assertEqual({item["source_power_w"]["ups"] for item in after}, {100})
+                self.assertEqual(result["metrics"]["unserved_energy_mj"], 100_000)
+                self.assertEqual(after[-1]["battery_energy_mj"]["ups"], 0)
+
+    def test_stored_split_names_change_per_load_energy_and_are_flagged(self) -> None:
+        swap = {"ups-1": "ups-2", "ups-2": "ups-1"}
+        first = self.allocation_run("stored-split")
+        second = self.allocation_run("stored-split", swap)
+        self.assertEqual(self.served_energy(first), {"load-l": 850_000, "load-m": 950_000})
+        self.assertEqual(self.served_energy(second), {"load-l": 900_000, "load-m": 900_000})
+        for result, ranges in (
+            (first, ["component:ups-1 min_w=0 max_w=100", "component:ups-2 min_w=100 max_w=200"]),
+            (second, ["component:ups-1 min_w=100 max_w=200", "component:ups-2 min_w=0 max_w=100"]),
+        ):
+            entry = result["explanations"][SPLIT]
+            self.assertEqual(entry["input_refs"][2:], ranges)
+            self.assertEqual(entry["event_refs"], ["system.initialized"])
+            self.assertTrue(entry["summary"].startswith("From 0 ms on, "), entry["summary"])
+
+    def test_split_is_reported_from_the_first_time_that_it_is_not_unique(self) -> None:
+        # The unit of load L alone feeds it until 500 ms, when the other can feed it too.
+        design = load_path_strict(ROOT / "tests/fixtures/allocation/stored-split.snapshot.json")
+        for connection in design["connections"]:
+            connection["initial_closed"] = connection["id"] != "ups-2-to-load-l"
+        transfer = {
+            "id": "close-ups-2-to-load-l",
+            "time_ms": 500,
+            "kind": "atomic_transfer",
+            "open_connection_ids": [],
+            "close_connection_ids": ["ups-2-to-load-l"],
+        }
+        fields = {"snapshot_id": "stored-split", "horizon_ms": 2_000}
+        scenario = minimal_scenario_data(events=[transfer]) | fields
+        entry = self.run_both(design, scenario)["explanations"][SPLIT]
+        self.assertTrue(entry["summary"].startswith("From 500 ms on, "), entry["summary"])
+        self.assertEqual(entry["event_refs"], ["close-ups-2-to-load-l"])
+        without = self.run_both(design, scenario | {"events": []})
+        self.assertNotIn(SPLIT, without["explanations"])
+
+    def test_results_are_invariant_under_renaming(self) -> None:
+        rng = seeded(20261107)
+        wrong = []
+        compared = 0
+        for number in range(80):
+            design = random_network(rng)
+            scenario = minimal_scenario_data(events=self.random_events(rng, design))
+            outcomes: list[Any] = []
+            reported = False
+            for names in ({}, *(shuffled_names(rng, design, scenario) for _ in range(3))):
+                try:
+                    result = self.run_both(renamed(design, names), renamed(scenario, names))
+                except ContractError as error:
+                    outcomes.append(error.code)
+                    continue
+                reported |= SPLIT in result["explanations"]
+                outcomes.append(self.service(result, names))
+            if reported:
+                continue
+            compared += isinstance(outcomes[0], list)
+            if outcomes != [outcomes[0]] * 4:
+                wrong.append((number, outcomes))
+        self.assertEqual(len(wrong), 0, wrong[:1])
+        self.assertGreater(compared, 40)
+
+    def service(self, result: dict[str, Any], names: dict[str, str]) -> list[Any]:
+        """Give what each load receives in each segment, and the energy left, by old name."""
+        old = {new: name for name, new in names.items()}
+        return [
+            (
+                segment["start_ms"],
+                *(
+                    {old.get(name, name): value for name, value in segment[field].items()}
+                    for field in ("load_service_w", "battery_energy_mj")
+                ),
+            )
+            for segment in result["timeline"]
+        ]
+
+    def random_events(self, rng: random.Random, design: dict[str, Any]) -> list[dict[str, Any]]:
+        """Fail, restore and switch things, with several events at some of the times."""
+        events: list[dict[str, Any]] = []
+        names = [item["id"] for item in design["components"]]
+        wires = [item["id"] for item in design["connections"]]
+        for time_ms in (0, 200, 200, 500, 700):
+            taken = {
+                event["component_id"]
+                for event in events
+                if event["time_ms"] == time_ms and "component_id" in event
+            }
+            component = rng.choice([name for name in names if name not in taken])
+            kind = rng.choice(["component_failure", "component_restore"])
+            event = status_event(time_ms, kind, component)
+            events.append(event | {"id": f"event-{len(events)}"})
+        events.append(
+            {
+                "id": "switch",
+                "time_ms": 500,
+                "kind": "atomic_transfer",
+                "open_connection_ids": [rng.choice(wires)],
+                "close_connection_ids": [],
+            }
+        )
+        return events
 
 
 if __name__ == "__main__":

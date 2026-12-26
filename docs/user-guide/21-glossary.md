@@ -74,15 +74,14 @@ same computation hash. Not accuracy — a wrong input reproduces exactly.
 
 **Eligible source.** An available utility, a running generator, or a qualifying
 battery UPS. Sources fall into two classes: live (utilities and running
-generators) and stored (qualifying battery UPS units). Each interval is
-allocated from the live class first and from the stored class only for what is
-left short, so a battery never carries load a live source could reach.
+generators) and stored (qualifying battery UPS units). In each interval the live
+class supplies as much of the service as it can, and the stored class the rest.
 
 **Engine version.** Reported by `dc-twin --version`, by `/health/live` and in
 every result. Hashes are only comparable within one version, and
 [chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
 says what else can differ between two. The runs in this
-guide are from engine version `2.0.0-dev.2`.
+guide are from engine version `2.0.0-dev.3`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is
@@ -131,7 +130,7 @@ zero demand.
 **`no_path`.** State when served power is zero.
 
 **`partial_service`.** State when served power is positive and below demand.
-Given the sequential allocation policy, this usually means some loads are at
+Given the allocation policy, this usually means some loads are at
 zero rather than all loads at reduced power.
 
 **`path`.** A component tag accepting only `A`, `B` or `shared`. Feeds the
@@ -142,8 +141,8 @@ permanently.
 **`ppm`.** Parts per million. The service ratio's unit; 1,000,000 ppm is 100%.
 
 **Priority.** Integer 1–100 on a load, ascending. With `service_order` and
-`component_id` it fixes the order in which loads are allocated capacity. Loads
-are served completely in order; there is no proportional sharing.
+`component_id` it fixes the order in which loads are allocated capacity. An
+earlier load gives up nothing for a later one; there is no proportional sharing.
 
 **Redundancy evidence.** A separate hypothetical full-demand allocation per
 eligible non-battery source, preserving current upstream state and ratings, and
@@ -194,6 +193,10 @@ value.
 sources appear here at `0 W`, so presence means eligible, not supplying. The
 only reliable indicator that a battery is discharging is a `ups-*` key with a
 positive value.
+
+**`stored_split_not_unique`.** An entry in `explanations`, present when two or
+more UPS units could have shared the stored supply in another way. Their IDs
+decided the split, and with it which battery empties first.
 
 **Stranded capacity.** `min(unserved_w, unused_available_source_capacity_w)`,
 nonzero only while demand is unserved. An isolation indicator. **Not** spare

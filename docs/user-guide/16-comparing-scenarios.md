@@ -22,11 +22,16 @@ dc-twin compare results/n.json results/2n.json
 ```
 
 ```json
-{"left_run_id": "run-df797bfd939dbe27", "right_run_id": "run-65fd99adfe5fba11", "same_computation": false, "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}}
+{"left_run_id": "run-b80e2b24cf43eeca", "right_run_id": "run-d427f7585d0793c7", "same_computation": false, "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}}
 ```
 
 It reports two things: whether the computation hashes match, and every metric
 key whose value differs, with both values. Keys that agree are omitted.
+
+A third key, `stored_split_not_unique`, is there when a result has the entry of
+that name in its `explanations`. It lists the sides: `["left"]`, `["right"]` or
+both. The IDs of the UPS units decided then which battery supplied what, so a
+difference between the two runs can come from names alone. Chapter 6 explains it.
 
 It operates on **result files**, not on scenarios, so both runs must already
 exist. It does not care whether they came from the same snapshot, the same

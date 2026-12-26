@@ -27,9 +27,9 @@ This is the rule to memorise:
 > **finite battery source** only when no such non-battery source can reach it
 > upstream, its own state is `available`, and its stored energy is positive.
 
-Eligibility is not dispatch. An eligible battery only discharges for demand
-that no live source can reach, because the allocation of chapter 4 offers the
-live sources first and the batteries second. An eligible UPS that is never
+Eligibility is not dispatch. The eligible batteries together discharge only what
+the live sources cannot supply, because the allocation of chapter 4 gives the
+live sources as much of the service as they can take. An eligible UPS that is never
 called on appears in `source_power_w` at `0 W` and ends the run with its energy
 untouched.
 
@@ -47,9 +47,9 @@ It is a pass-through node with a rating. It is not "supporting" anything.
 
 **An islanded UPS does not necessarily discharge.** In chapter 5's
 redundant-pair feed loss, UPS A loses its own upstream feed at 60,000 ms and is
-eligible for the rest of the run, and it delivers nothing: utility B reaches
-the load through path B, and stored energy is only reached for when no live
-source can. Eligibility tells you a unit *could* supply; `source_power_w` tells
+eligible for the rest of the run, and it delivers nothing: utility B can supply
+the whole load through path B, and a battery supplies only what the live sources
+cannot. Eligibility tells you a unit *could* supply; `source_power_w` tells
 you whether it did.
 
 **A failed UPS is not a bypass.** Setting a UPS to `failed` removes the node
@@ -60,6 +60,37 @@ then open and close it with transfer events.
 There is no charging in version 1. Once discharged, energy never returns.
 Restoring the upstream utility stops the discharge but does not refill the
 battery — the stored value simply stays where it stopped.
+
+## Two batteries that could share a load
+
+When several UPS units are on battery, there can be more than one way to divide
+the supply between them. The model then takes the units in the order of their
+IDs, and each supplies as much as it can. No load gains or loses by that at that
+moment. But the unit that supplies more empties sooner, and a load that only it
+can reach then goes dark sooner.
+
+Take UPS 1 with 850,000 mJ, which feeds load L, and UPS 2 with 950,000 mJ, which
+feeds loads L and M. Each load needs 100 W, and UPS 2 stops feeding L at 500 ms.
+Over 10,000 ms:
+
+| Which unit has the ID that sorts first | Load L receives | Load M receives |
+|---|---:|---:|
+| The one that feeds L alone | 850,000 mJ | 950,000 mJ |
+| The one that feeds L and M | 900,000 mJ | 900,000 mJ |
+
+A result says when this applies. Its `explanations` then have the entry
+`stored_split_not_unique`, with the time from which it does and the least and
+the most power of each unit:
+
+```text
+component:ups-1 min_w=0 max_w=100
+component:ups-2 min_w=100 max_w=200
+```
+
+If the entry is there, do not draw a conclusion about one battery, or about a
+load after a battery has emptied, before you have repeated the run with the IDs
+of the units exchanged. To fix the split instead, open the connections that
+should not carry power.
 
 ## Runtime arithmetic
 

@@ -26,7 +26,7 @@ Response: `200 OK`
 
 ```json
 {
-  "engine_version": "2.0.0-dev.2",
+  "engine_version": "2.0.0-dev.3",
   "data_classification": "synthetic",
   "disclaimer": "Deterministic active-power capacity simulation; not AC power flow, protection, safety, control, or certification.",
   "scenarios": [
@@ -99,7 +99,7 @@ Response: `200 OK` with a complete [`SimulationResult` v1](../contracts/result/v
 | `timeline` | Half-open constant-state segments with flows, battery energy, causal events, and state hashes |
 | `transitions`, `alarms` | External and derived state evidence |
 | `telemetry` | Deterministically derived points, each marked synthetic |
-| `explanations` | Formula, input, event, and interpretation links for key metrics |
+| `explanations` | Formula, input, event, and interpretation links for key metrics, and `stored_split_not_unique` when the IDs of the UPS units decided how they share the load |
 
 Errors:
 
@@ -170,14 +170,14 @@ Returns `404 run.not_found` when the run is not retained.
 Process-level health. It does not test PostgreSQL.
 
 ```json
-{"status":"live","engine_version":"2.0.0-dev.2"}
+{"status":"live","engine_version":"2.0.0-dev.3"}
 ```
 
 ### `GET /health/ready`
 
 Dependency readiness. The memory adapter is immediately ready; the PostgreSQL adapter executes a minimal database query.
 
-- `200 OK`: `{"status":"ready","engine_version":"2.0.0-dev.2"}`
+- `200 OK`: `{"status":"ready","engine_version":"2.0.0-dev.3"}`
 - `503 Service Unavailable`: `{"status":"not_ready"}`
 
 ## Problem Details
