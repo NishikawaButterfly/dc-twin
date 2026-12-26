@@ -1,0 +1,14 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "GUIDE-2N-FEED-LOSS",
+  "label": "Utility A failure, never restored",
+  "snapshot_id": "guide-2n",
+  "horizon_ms": 600000,
+  "resolution_ms": 2000,
+  "data_classification": "synthetic",
+  "events": [
+    { "id": "event-001-utility-a-failure", "time_ms": 60000,
+      "kind": "component_failure", "component_id": "utility-a", "status": "failed" }
+  ]
+}

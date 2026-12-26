@@ -1,0 +1,45 @@
+{
+  "schema_id": "dc-twin.electrical-design-snapshot",
+  "schema_version": "1.0.0",
+  "snapshot_id": "guide-priority",
+  "design_revision": "1.0.0",
+  "data_classification": "synthetic",
+  "provenance": {
+    "title": "Guide worked example: a shortage shared by priority",
+    "created_by": "NishikawaButterfly",
+    "method": "Fictional topology written for the analysis guide; no operational, customer, or site data was used."
+  },
+  "units": { "power": "W", "energy": "mJ", "time": "ms" },
+  "assumptions": [
+    "The model allocates lossless active-power capacity only.",
+    "One 600 kW feed supplies three 300 kW loads, which differ in priority only."
+  ],
+  "components": [
+    { "id": "utility-a", "label": "Synthetic utility A", "kind": "utility",
+      "path": "A", "capacity_w": 600000, "initial_status": "available" },
+    { "id": "pdu-a", "label": "Synthetic PDU A", "kind": "pdu",
+      "path": "A", "capacity_w": 600000, "initial_status": "available" },
+    { "id": "it-load-critical", "label": "Synthetic critical IT load", "kind": "load",
+      "path": "shared", "capacity_w": 300000, "initial_status": "available",
+      "demand_w": 300000, "priority": 1, "service_order": 1 },
+    { "id": "it-load-normal", "label": "Synthetic normal IT load", "kind": "load",
+      "path": "shared", "capacity_w": 300000, "initial_status": "available",
+      "demand_w": 300000, "priority": 2, "service_order": 1 },
+    { "id": "it-load-lab", "label": "Synthetic lab IT load", "kind": "load",
+      "path": "shared", "capacity_w": 300000, "initial_status": "available",
+      "demand_w": 300000, "priority": 3, "service_order": 1 }
+  ],
+  "connections": [
+    { "id": "utility-a-to-pdu-a", "from_component": "utility-a",
+      "to_component": "pdu-a", "capacity_w": 600000, "initial_closed": true },
+    { "id": "pdu-a-to-load-critical", "from_component": "pdu-a",
+      "to_component": "it-load-critical", "capacity_w": 300000, "initial_closed": true },
+    { "id": "pdu-a-to-load-normal", "from_component": "pdu-a",
+      "to_component": "it-load-normal", "capacity_w": 300000, "initial_closed": true },
+    { "id": "pdu-a-to-load-lab", "from_component": "pdu-a",
+      "to_component": "it-load-lab", "capacity_w": 300000, "initial_closed": true }
+  ],
+  "redundancy_groups": [
+    { "id": "source-n", "mode": "N", "members": ["utility-a"] }
+  ]
+}

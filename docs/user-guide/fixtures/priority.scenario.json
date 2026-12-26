@@ -1,0 +1,16 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "GUIDE-PRIORITY",
+  "label": "Shortage shared by priority until two loads step down",
+  "snapshot_id": "guide-priority",
+  "horizon_ms": 600000,
+  "resolution_ms": 1000,
+  "data_classification": "synthetic",
+  "events": [
+    { "id": "event-001-lab-load-off", "time_ms": 120000,
+      "kind": "load_step", "component_id": "it-load-lab", "demand_w": 0 },
+    { "id": "event-002-normal-load-halved", "time_ms": 240000,
+      "kind": "load_step", "component_id": "it-load-normal", "demand_w": 150000 }
+  ]
+}
