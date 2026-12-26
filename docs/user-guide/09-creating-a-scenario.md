@@ -82,7 +82,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-65fd99adfe5fba11", "metric_differences": {}, "right_run_id": "run-608a81da32b25d27", "same_computation": false}
+{"left_run_id": "run-d427f7585d0793c7", "metric_differences": {}, "right_run_id": "run-eaeb2a36b39d5286", "same_computation": false}
 ```
 
 Every metric is identical. What changed is the output size:

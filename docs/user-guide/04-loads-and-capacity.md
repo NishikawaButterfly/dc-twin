@@ -11,35 +11,46 @@ state is `available`, connections that are closed and whose endpoints are both
 available, and eligible sources attached to a conceptual super-source.
 
 It then considers loads one at a time, in ascending
-`(priority, service_order, component_id)` order. For each load it runs an
-integral maximum-flow calculation and allocates as much of that load's current
-demand as the remaining network capacity permits. Capacity consumed by an
-earlier load is deducted before the next load is considered.
+`(priority, service_order, component_id)` order. Each load gets as much of its
+current demand as the network can give it while the loads before it keep the
+power they have. What is kept is the *power* of an earlier load, not its route:
+when a later load needs a bus or a cord that an earlier one uses, and the
+earlier one can be fed another way, the engine moves it.
 
-That pass runs twice, because sources fall into two classes. The **live**
-class is available utilities and running generators; the **stored** class is
-the qualifying battery UPS units of chapter 6. The first pass offers every load
-the live sources only — there is no battery edge in that network at all — and
-the second pass runs only if something is still short, adding the battery edges
-against the capacity the first pass left.
+Every eligible source takes part in that, and sources fall into two classes.
+The **live** class is available utilities and running generators; the
+**stored** class is the qualifying battery UPS units of chapter 6. Once the
+power of each load is settled, the engine chooses the routing in which the live
+class supplies as much as it can. The stored class supplies the rest.
 
 Four properties follow, and all four matter:
 
-1. **It is sequential, not simultaneous.** The first load takes what it needs
-   before the second is considered at all.
+1. **It goes in order, not by balance.** No load gives up a watt so that a later
+   one can have it, however much the later one would gain.
 2. **It is not proportional.** There is no fair-share, no load shedding
-   percentage, and no partial derating across loads. A lower-priority load is
-   starved completely before a higher-priority load gives up a single watt.
-3. **Stored energy is a last resort.** No battery discharges while a live
-   source can still reach any load, whatever the shape of the graph. A battery
-   supplies exactly the demand no live source can reach.
-4. **It is not an optimisation.** This is not economic dispatch, not optimal
-   power flow, and not a prediction of how protective devices would behave. It
-   is a deterministic, auditable rule chosen because it can be checked by hand.
+   percentage, and no partial derating across loads. When two loads compete for
+   the same capacity, the later one is starved completely before the earlier one
+   gives up a single watt.
+3. **Stored energy is a last resort.** A battery supplies only what the live
+   sources cannot, whatever the shape of the graph. It can still feed a load
+   that a live source reaches: when a utility can serve either of two loads and
+   a UPS only the first of them, the UPS takes the first and the utility the
+   second, and both are served.
+4. **It is not an economic optimisation.** This is not economic dispatch, not
+   optimal power flow, and not a prediction of how protective devices would behave. It
+   is a deterministic, auditable rule chosen because it can be checked by hand:
+   the first loads of the order, taken together, always receive the maximum flow
+   that the network can bring to them.
+   [ADR 0004](../../adr/0004-lexicographic-allocation.md) shows why.
 
 Determinism is enforced by sorting: source identifiers and adjacency lists are
 sorted before traversal, so an otherwise-equivalent graph does not depend on
 dictionary order, file-system order or database order.
+
+The names of components and connections do not change what a load receives in an
+interval, with one exception: two loads with the same `priority` and the same
+`service_order`, where the ID decides who goes first. Give them different
+`service_order` values. Chapter 15 says what else can follow from a name.
 
 ## A deliberate shortage
 
@@ -174,7 +185,8 @@ only comparable between runs over the same demand profile.
 
 - Give genuinely different criticality tiers different `priority` values.
 - Use `service_order` to make the order *within* a tier explicit rather than
-  letting it fall back to alphabetical component IDs. The bundled `reference-2n`
+  letting it fall back to alphabetical component IDs. That fallback is the one
+  place where a name decides who is served. The bundled `reference-2n`
   snapshot does this: `it-load-1` and `it-load-2` share `priority: 1` and are
   separated by `service_order: 1` and `2`.
 - Do not read priority as a statement about the facility. It is a sort key that

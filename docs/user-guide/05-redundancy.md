@@ -133,7 +133,7 @@ dc-twin compare results/n.json results/2n.json
 ```
 
 ```json
-{"left_run_id": "run-df797bfd939dbe27", "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}, "right_run_id": "run-65fd99adfe5fba11", "same_computation": false}
+{"left_run_id": "run-b80e2b24cf43eeca", "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}, "right_run_id": "run-d427f7585d0793c7", "same_computation": false}
 ```
 
 ## Two ways the state misleads
@@ -158,11 +158,11 @@ delivers nothing. Note that UPS A still appears in the map at `0 W`: presence
 means eligible, not supplying.
 
 That is the allocation policy doing what it should. Sources belong to two
-classes, and stored energy is a last resort. Each interval is solved in two
-stages: first every load from the live sources alone — available utilities and
-running generators, with no battery edge in the network at all — and then, only
-for whatever is still short, the same loads again with the battery edges added.
-A battery therefore supplies exactly the demand that no live source can reach.
+classes, and stored energy is a last resort. The engine first settles what each
+load receives from all sources together. It then routes that power so that the
+live sources — available utilities and running generators — supply as much of
+it as they can. A battery supplies the rest, which no routing of the live
+sources can cover.
 
 The `single_path` state and the `source_power_w` map still answer different
 questions, and you need both. `single_path` does not mean "running on one

@@ -31,7 +31,7 @@ dc-twin --version
 ```
 
 ```text
-dc-twin 0.3.0.dev0 (engine 2.0.0-dev.2)
+dc-twin 0.3.0.dev0 (engine 2.0.0-dev.3)
 ```
 
 Then validate a bundled design:
@@ -89,7 +89,7 @@ place — so an interrupted run never leaves a half-written result.
 The success line carries the three things you will want:
 
 ```json
-{"computation_hash": "037c7421e0e7148876e3fa74f479fa6d3cfb4d878cabe81acbe3b5ea99976fac", "output": "...\\results\\maint.json", "run_id": "run-037c7421e0e71488"}
+{"computation_hash": "348c979c3a6573e5808a821e4c22b8cb39d9cbb50157a159543e6165531b9076", "output": "...\\results\\maint.json", "run_id": "run-348c979c3a6573e5"}
 ```
 
 The `run_id` is content-addressed: `run-` plus the first 16 hex characters of
@@ -166,8 +166,8 @@ safety, control, or certification.
 Running `REF-DC-2N-001` returns the complete result envelope:
 
 ```text
-  run_id            run-4540c182255cf41b
-  computation_hash  4540c182255cf41ba0e665f2de42f7012ff94c7ab90ee7d743c1393f1f01c3cf
+  run_id            run-fa07fbbaebbfe5d2
+  computation_hash  fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a
 ```
 
 That is character for character the hash the CLI produces for the same fixture.
@@ -180,7 +180,7 @@ credentials.
 **Replay.** `POST /api/v1/runs/{run_id}/replay` recomputes and compares:
 
 ```json
-{"run_id": "run-4540c182255cf41b", "expected_computation_hash": "4540c182255cf41ba0e665f2de42f7012ff94c7ab90ee7d743c1393f1f01c3cf", "actual_computation_hash": "4540c182255cf41ba0e665f2de42f7012ff94c7ab90ee7d743c1393f1f01c3cf", "matches": true, "replay_run_id": "run-4540c182255cf41b"}
+{"run_id": "run-fa07fbbaebbfe5d2", "expected_computation_hash": "fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a", "actual_computation_hash": "fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a", "matches": true, "replay_run_id": "run-fa07fbbaebbfe5d2"}
 ```
 
 **Telemetry.** `GET /api/v1/runs/{run_id}/telemetry.csv` is the only export
@@ -216,8 +216,8 @@ curl http://127.0.0.1:8099/health/ready
 ```
 
 ```json
-{"status": "live", "engine_version": "2.0.0-dev.2"}
-{"status": "ready", "engine_version": "2.0.0-dev.2"}
+{"status": "live", "engine_version": "2.0.0-dev.3"}
+{"status": "ready", "engine_version": "2.0.0-dev.3"}
 ```
 
 `/health/live` is process-level and does not test the database. `/health/ready`

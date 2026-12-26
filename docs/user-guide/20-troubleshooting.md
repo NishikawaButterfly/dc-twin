@@ -142,6 +142,15 @@ maximum authorised demand. Raise the component's rating or lower the step.
 Two events on the same component at the same millisecond. One event per
 component per timestamp. Transfers are exempt because they target connections.
 
+### `scenario.contradictory_transfers`
+
+```json
+{"detail": "Transfers at 60000 ms both open and close pdu-a-to-load-1-transfer.", "error_code": "scenario.contradictory_transfers"}
+```
+
+One transfer opens a connection and another closes it at the same millisecond.
+Keep the one you mean, or give the two different times.
+
 ### `scenario.generator_without_source_loss`
 
 ```json
@@ -361,8 +370,8 @@ count toward a qualifying source path, and retagging a working 2N topology to
 
 **A battery draining while the service ratio stays at 100%.** This is not a
 solver preference — stored energy is the last source class the allocation
-reaches for, so a UPS only discharges when no live source can reach the load.
-It means the live path you were counting on is not reaching that load in the
+reaches for, so the UPS units discharge only what the live sources cannot supply.
+It means the live path you were counting on does not carry enough in the
 model: a component unavailable, a connection open, or a rating too small. Read
 `source_power_w` for `ups-*` keys with a positive value, then work upstream
 from that UPS to find what is missing. Chapters 5 and 18 work through it.

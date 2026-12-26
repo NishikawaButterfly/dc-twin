@@ -59,7 +59,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-65fd99adfe5fba11", "right_run_id": "run-65fd99adfe5fba11", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-d427f7585d0793c7", "right_run_id": "run-d427f7585d0793c7", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -72,13 +72,13 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "expected_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "matches": true, "replay_run_id": "run-65fd99adfe5fba11"}
+{"actual_computation_hash": "d427f7585d0793c7402e161c6dd8fa8ed5bfde34d4dc1906070a54888868d34c", "expected_computation_hash": "d427f7585d0793c7402e161c6dd8fa8ed5bfde34d4dc1906070a54888868d34c", "matches": true, "replay_run_id": "run-d427f7585d0793c7"}
 ```
 
 Exit code 0. A mismatch exits 5 and reports both hashes:
 
 ```json
-{"actual_computation_hash": "6ede94eb162f5622c5cd8affd7dcee036e241911e8db2c95593bb2d964b06dc5", "expected_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "matches": false, "replay_run_id": "run-6ede94eb162f5622"}
+{"actual_computation_hash": "bc1b933d523f02b442e5260380434175287f74688feef1046ef960afaa1177cc", "expected_computation_hash": "d427f7585d0793c7402e161c6dd8fa8ed5bfde34d4dc1906070a54888868d34c", "matches": false, "replay_run_id": "run-bc1b933d523f02b4"}
 ```
 
 A `matches: false` is never coerced to success. When the engine that wrote the
@@ -92,7 +92,7 @@ original record.
 
 The bundled fixtures verify identically across interfaces. Running
 `REF-DC-2N-001` through the CLI and through the API both yield
-`4540c182255cf41ba0e665f2de42f7012ff94c7ab90ee7d743c1393f1f01c3cf`.
+`fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a`.
 
 ## Proving the hash moves
 
@@ -107,10 +107,10 @@ and
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "6ede94eb162f5622c5cd8affd7dcee036e241911e8db2c95593bb2d964b06dc5", "run_id": "run-6ede94eb162f5622"}
+{"computation_hash": "bc1b933d523f02b442e5260380434175287f74688feef1046ef960afaa1177cc", "run_id": "run-bc1b933d523f02b4"}
 ```
 
-Base hash `65fd99ad…`, new hash `6ede94eb…`. One millisecond, an entirely
+Base hash `d427f758…`, new hash `bc1b933d…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -119,7 +119,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "608a81da32b25d27f30949d1a3636df1e4491f71921d2514c5d54780fbb5830e", "run_id": "run-608a81da32b25d27"}
+{"computation_hash": "eaeb2a36b39d52865062b491e6fe1bbb623927cb21b7bedd4ec9f7ab83107333", "run_id": "run-eaeb2a36b39d5286"}
 ```
 
 Now compare:
@@ -129,7 +129,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-65fd99adfe5fba11", "metric_differences": {}, "right_run_id": "run-608a81da32b25d27", "same_computation": false}
+{"left_run_id": "run-d427f7585d0793c7", "metric_differences": {}, "right_run_id": "run-eaeb2a36b39d5286", "same_computation": false}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -156,14 +156,40 @@ useful as a regression gate.
 
 **Cosmetic input changes move the hash.** Because the snapshot and scenario
 hashes cover the documents as written, editing a `label`, adding an
-`assumptions` line, correcting a typo in `provenance.method`, or renaming a
-component all change the computation hash while changing nothing physical.
+`assumptions` line, or correcting a typo in `provenance.method` all change the
+computation hash while changing nothing physical.
 Chapter 2's kind-swap experiment is the clean demonstration: swapping
 `transformer` for `switchgear` moved the computation hash while leaving every
 metric, every flow, every alarm and every per-segment state hash untouched.
 
 So the hash answers "is this the same run", not "is this the same conclusion".
 Those are different questions and you need both.
+
+## What a new name can change
+
+Renaming components, connections or events moves the hash too. It does not change
+what any load receives, at any time of the run, with two exceptions:
+
+- **Two loads have the same `priority` and the same `service_order`.** The one
+  whose ID sorts first is served first. This is the one place where a name decides
+  who is served. Give the loads different `service_order` values, and no name
+  decides it.
+- **The result has the entry `stored_split_not_unique` in its `explanations`.**
+  Two or more UPS units could then share their supply in more than one way, and
+  their IDs decided the split. With other IDs, a battery can empty at another
+  time, and a load can receive other energy after that. Chapter 6 has an example.
+  `dc-twin compare` says which of its two results have the entry.
+
+A name can also decide whether a run stops with an error, and a run that stops
+has no result to compare. That can happen with two transfers at one time that
+switch the inputs of one ATS or STS: put both changes into one transfer. It can
+also happen when UPS units share their supply, because a battery has to reach its
+threshold and its end on a whole millisecond.
+
+What a name can change without any effect on a load is the routing: which of two
+utilities supplies a watt, and over which cord. So compare `load_service_w` and
+the metrics between two runs with other names, and not `source_power_w` or
+`connection_flow_w`.
 
 ## What another engine version means
 
@@ -240,10 +266,10 @@ inputs. That is a genuinely valuable property and it is the only one on offer.
 When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
-engine 2.0.0-dev.2
+engine 2.0.0-dev.3
 snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash 037c7421e0e7148876e3fa74f479fa6d3cfb4d878cabe81acbe3b5ea99976fac
+computation_hash 348c979c3a6573e5808a821e4c22b8cb39d9cbb50157a159543e6165531b9076
 ```
 
 With those, anyone holding the same two input files and that engine can

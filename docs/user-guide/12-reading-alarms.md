@@ -114,7 +114,7 @@ The mirror-image trap is a battery discharging while the service ratio stays at
 100%, which is what `REF-DC-2N-GEN-SUCCESS` does: UPS A carries the load for
 15 seconds, the generator picks it up, and the run reports 1,000,000 ppm with
 24,000,000,000 mJ gone from the battery. Nothing in the alarm list scales with
-that. It happens when a battery is the only source that can reach a load — in
+that. It happens when the live sources cannot supply the load alone — in
 that run PDU B is in maintenance, so utility B has no route. It does not happen
 merely because the battery sits nearer to the load in the graph: stored energy
 is a last resort in the allocation, so a UPS that a live feed could relieve is

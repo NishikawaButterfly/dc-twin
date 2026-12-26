@@ -115,9 +115,11 @@ and the allocation did not need it.
 ## `partial_service`: a shortfall, not an outage
 
 `partial_service` means some load is served and some is not. Given the
-sequential allocation policy of chapter 4, the shortfall is concentrated: the
-lowest-priority loads are starved completely while higher-priority loads are
-untouched.
+allocation policy of chapter 4, the shortfall is concentrated: of the loads that
+compete for the same capacity, the last ones are starved completely while the
+earlier ones are untouched. A load can also be short because of a rating of its
+own, and then a later one that does not depend on that rating can be served in
+full.
 
 So `partial_service` typically does *not* describe everything running at
 reduced power. It describes a subset of loads at zero. Which subset is only

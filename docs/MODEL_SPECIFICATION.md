@@ -69,7 +69,7 @@ A scenario has a positive horizon, a positive output resolution no greater than 
 | 40 | `atomic_transfer` |
 | 50 | `load_step` |
 
-This ordering applies independently of JSON array order. Multiple component events targeting the same component at the same timestamp are rejected as contradictory.
+This ordering applies independently of JSON array order. Multiple component events targeting the same component at the same timestamp are rejected as contradictory. So are transfers at the same timestamp of which one opens and another closes the same connection, with `scenario.contradictory_transfers`: the order of the event IDs would decide the outcome.
 
 An atomic transfer applies all listed opens and closes as one state transition. The same connection cannot appear in both lists. The event describes a scenario state change; it is not a command to physical equipment.
 
@@ -92,22 +92,37 @@ An event that begins a state that holds, or ends one that does not, leaves the s
 
 For each interval, unavailable components and open connections are excluded. Component capacities are enforced by deterministic node splitting; connection capacities are enforced on directed edges. Eligible sources connect to a conceptual super-source.
 
-Loads are considered in ascending `(priority, service_order, component_id)` order. For each load, an integral maximum-flow calculation allocates as much of its current demand as possible from the remaining network capacity. Source IDs and adjacency lists are sorted before traversal so an otherwise equivalent graph does not depend on dictionary, file-system, or database order.
-
-### 4.2 Source classes and the two-stage allocation
-
 Sources belong to two classes. **Live** sources are the eligible non-battery sources of section 3.2: available utilities and running generators. **Stored** sources are the eligible battery sources of section 3.2: available UPS units with positive stored energy that no live source can energize upstream.
 
-Stored energy is a last resort. Each interval is therefore allocated in two stages:
+### 4.2 Objective and algorithm
 
-1. **Live stage.** Every load, in `(priority, service_order, component_id)` order, is allocated from the live sources alone. No battery edge exists in this network.
-2. **Stored stage.** If at least one stored source is eligible and at least one load is still short, the same loads are considered again in the same order, against the capacity the live stage left, on the same network with the battery edges added.
+In each interval, among the flows that respect ratings, positions, availability and eligibility, the allocation applies these rules in turn:
 
-The stages are ordered, and both are deterministic, so the result is reproducible. Because the live stage completes for every load before any battery edge exists, a UPS must not discharge while a live source can still reach any load, whatever the relative graph distances. A battery therefore supplies exactly the demand that no live source can reach, and no more.
+1. **Service.** Loads are considered in ascending `(priority, service_order, component_id)` order. Each load receives as much of its demand as the network can give it while every earlier load keeps the power it received. Live and stored sources count alike. The rule fixes the power of the earlier loads and not their route, so a later load can move them to another one.
+2. **Live supply.** With the power of each load fixed, the live sources supply as much as they can. The UPS units supply the rest, which no routing of the live sources can cover.
+3. **Stored supply.** With that fixed too, the UPS units are taken in ascending ID, and each supplies as much as it can.
 
-Both stages report every eligible source. A source that was offered to the allocation and delivered nothing appears in `source_power_w` with a value of `0 W`, including in intervals where total demand is zero. Presence in that map means eligible, not supplying.
+The first rule is the lexicographic maximum of the served power in allocation order. An integral maximum-flow calculation on one residual network finds it: the loads are connected to the sink one after the other, and the flow is raised along shortest augmenting paths after each. A second calculation, with the served powers as demands, finds the routing of rules 2 and 3. [ADR 0004](../adr/0004-lexicographic-allocation.md) says why this reaches the objective, and names the methods.
 
-This sequential, staged policy is deliberate and auditable. It is not an economic dispatch, optimal power flow, proportional fairness algorithm, or prediction of protective-device behavior. In particular, the model does not represent a real UPS's electrical behavior on loss of its own input: it decides which modeled source class serves a load, not how a static-switch or double-conversion topology would transfer.
+Source IDs and adjacency lists are sorted, so the routing does not depend on dictionary, file-system, or database order. The results of the rules depend on names as follows:
+
+| Quantity in an interval | Can it change when components, connections or events get other names? |
+|---|---|
+| Power of each load | No, unless two loads have the same `priority` and `service_order`. The `component_id` then decides which goes first. Distinct `service_order` values avoid it |
+| Total live supply, total stored supply, stranded capacity, redundancy evidence | No, with the same exception for such loads |
+| `source_power_w` of each source, `connection_flow_w` | Yes. They are one possible routing |
+
+A battery remembers what it supplied. So when two or more UPS units can share the stored supply in more than one way, their IDs can change which one empties first, and with it what a load receives later in the run. The result then has the entry `stored_split_not_unique` in `explanations`:
+
+- `summary` gives the time from which the split is first not unique.
+- `input_refs` has, after the snapshot and the scenario, a line such as `component:ups-1 min_w=0 max_w=100` for each UPS whose share can vary at that time. `min_w` is the stored supply less what the other units can supply together, and `max_w` is what the unit can supply alone. The power of each load and the live supply are the same at both ends.
+- `event_refs` names the event or transition that began the interval.
+
+A result without the entry gives each load the same power at each time under other names, with the exception for loads of the same order.
+
+Every eligible source appears in `source_power_w`, with a value of `0 W` when it delivers nothing, including in intervals where total demand is zero. Presence in that map means eligible, not supplying. Every closed connection between available components appears in `connection_flow_w`, at `0 W` too.
+
+This policy is deliberate and auditable. It is not an economic dispatch, optimal power flow, proportional fairness algorithm, or prediction of protective-device behavior. In particular, the model does not represent a real UPS's electrical behavior on loss of its own input: it decides which modeled source class serves a load, not how a static-switch or double-conversion topology would transfer. It looks at one interval at a time and does not save stored energy for later.
 
 ### 4.3 Interval boundaries
 
@@ -183,7 +198,7 @@ The `load_unserved` alarm reports the modeled service condition rather than any 
 
 ### 5.6 Traceability and telemetry
 
-Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash. Metric explanations identify formulas, input references, causal event references, and a concise interpretation.
+Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash. Metric explanations identify formulas, input references, causal event references, and a concise interpretation. The entry `stored_split_not_unique`, described in section 4.2, is present when it applies.
 
 Telemetry is a protocol-neutral, SCADA-style point stream deterministically derived from each segment's end state at `time_ms=end_ms`. It is synthetic, carries `quality=synthetic`, and is never evidence that a physical measurement occurred. Version 1 does not implement Modbus registers, packets, polling, device addressing, timestamp uncertainty, or a live SCADA connector.
 
@@ -220,6 +235,7 @@ The simulator fails closed for, among other cases:
 - references to missing components or connections;
 - directed cycles, self-connections, nonterminal loads, or initially paralleled ATS/STS inputs;
 - load steps above the load rating;
+- transfers at one time that both open and close a connection;
 - generator events aimed at non-generators;
 - generator outcomes without a preceding same-path utility failure or before the declared start delay;
 - events outside the scenario horizon; and
