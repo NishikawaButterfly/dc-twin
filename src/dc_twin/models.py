@@ -134,9 +134,13 @@ class Scenario:
 
 @dataclass(slots=True)
 class RuntimeState:
-    """Mutable state is confined to one simulation invocation."""
+    """Mutable state is confined to one simulation invocation.
 
-    component_status: dict[str, Availability]
+    A component can be failed and in maintenance at once. out_of_service has, for each component,
+    those of the two that hold, and the component is in service while neither does.
+    """
+
+    out_of_service: dict[str, set[Availability]]
     connection_closed: dict[str, bool]
     generator_running: set[str]
     demand_w: dict[str, int]
@@ -144,11 +148,15 @@ class RuntimeState:
     low_energy_alarm_raised: set[str] = field(default_factory=set)
     depletion_alarm_raised: set[str] = field(default_factory=set)
 
+    def in_service(self, component_id: str) -> bool:
+        return not self.out_of_service[component_id]
+
     def canonical(self) -> dict[str, Any]:
         return {
             "battery_energy_mj": dict(sorted(self.battery_energy_mj.items())),
             "component_status": {
-                key: value.value for key, value in sorted(self.component_status.items())
+                key: "+".join(sorted(reasons)) or Availability.AVAILABLE.value
+                for key, reasons in sorted(self.out_of_service.items())
             },
             "connection_closed": dict(sorted(self.connection_closed.items())),
             "demand_w": dict(sorted(self.demand_w.items())),
@@ -159,7 +167,7 @@ class RuntimeState:
 
     def clone(self) -> RuntimeState:
         return RuntimeState(
-            component_status=dict(self.component_status),
+            out_of_service={key: set(reasons) for key, reasons in self.out_of_service.items()},
             connection_closed=dict(self.connection_closed),
             generator_running=set(self.generator_running),
             demand_w=dict(self.demand_w),

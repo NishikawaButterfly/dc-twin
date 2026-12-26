@@ -472,6 +472,7 @@ def parse_scenario(value: Any, snapshot: Snapshot) -> Scenario:
     _ensure_unique((event.id for event in events), "$.events", "event IDs")
     _validate_event_references(events, snapshot)
     _validate_generator_timing(events, snapshot)
+    _validate_generator_starts(events, snapshot)
     events = tuple(sorted(events, key=lambda item: (item.time_ms, item.semantic_priority, item.id)))
     return Scenario(
         schema_id="dc-twin.scenario",
@@ -631,4 +632,45 @@ def _validate_generator_timing(events: tuple[Event, ...], snapshot: Snapshot) ->
                 "scenario.generator_start_too_early",
                 f"Event {event.id} occurs after {elapsed_ms} ms, "
                 f"below {generator.id}'s {start_delay_ms} ms start delay.",
+            )
+
+
+def _validate_generator_starts(events: tuple[Event, ...], snapshot: Snapshot) -> None:
+    """Refuse to start a generator that is failed or in maintenance.
+
+    A generator whose last start failed can start, unless a component_failure holds as well.
+    """
+
+    begins = {
+        EventKind.COMPONENT_FAILURE: "failed",
+        EventKind.MAINTENANCE_START: "in maintenance",
+    }
+    ends = {
+        EventKind.COMPONENT_RESTORE: "failed",
+        EventKind.MAINTENANCE_END: "in maintenance",
+    }
+    initial = {
+        Availability.AVAILABLE: {},
+        Availability.FAILED: {"failed": "the start of the run"},
+        Availability.MAINTENANCE: {"in maintenance": "the start of the run"},
+    }
+    # For each generator, the states that keep it out of service and since when each holds.
+    since = {
+        component.id: dict(initial[component.initial_status])
+        for component in snapshot.components
+        if component.kind is ComponentKind.GENERATOR
+    }
+    for event in sorted(events, key=lambda item: (item.time_ms, item.semantic_priority, item.id)):
+        states = since.get(event.component_id or "")
+        if states is None:
+            continue
+        if event.kind in begins:
+            states.setdefault(begins[event.kind], f"event {event.id}")
+        elif event.kind in ends:
+            states.pop(ends[event.kind], None)
+        elif event.kind is EventKind.GENERATOR_RUNNING and states:
+            held = ", ".join(f"{state} since {start}" for state, start in sorted(states.items()))
+            raise TopologyError(
+                "scenario.invalid_status_transition",
+                f"Event {event.id} starts {event.component_id} while it is out of service: {held}.",
             )

@@ -551,6 +551,30 @@ class ScenarioValidationTests(unittest.TestCase):
                 )
                 self.start_generator(end, initial_status=status)
 
+    def test_generator_that_returned_is_started(self) -> None:
+        for kinds in (
+            ["generator_start_failure"],
+            ["component_failure", "component_restore"],
+            ["maintenance_start", "maintenance_end"],
+            ["component_failure", "maintenance_start", "maintenance_end", "component_restore"],
+            ["maintenance_start", "component_failure", "maintenance_end", "component_restore"],
+            ["maintenance_start", "maintenance_start", "maintenance_end"],
+            ["generator_start_failure", "maintenance_start", "maintenance_end"],
+            ["generator_running"],
+        ):
+            with self.subTest(kinds=kinds):
+                self.start_generator(*kinds)
+
+    def test_state_of_another_component_does_not_stop_a_generator(self) -> None:
+        snapshot = parse_snapshot(generator_snapshot_data())
+        events = [
+            status_event(0, "component_failure", "source"),
+            status_event(100, "maintenance_start", "bus"),
+            status_event(200, "generator_running", "generator"),
+            status_event(300, "component_failure", "generator"),
+        ]
+        parse_scenario(minimal_scenario_data(events=events), snapshot)
+
 
 if __name__ == "__main__":
     unittest.main()

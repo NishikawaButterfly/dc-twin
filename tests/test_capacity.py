@@ -34,7 +34,7 @@ class CapacityAllocationTests(unittest.TestCase):
 
     def test_ups_becomes_a_source_only_when_upstream_is_unavailable(self) -> None:
         state = initial_state(self.snapshot)
-        state.component_status["utility-a"] = Availability.FAILED
+        state.out_of_service["utility-a"].add(Availability.FAILED)
         summary = solve_capacity(self.snapshot, state)
         self.assertEqual(summary.served_w, 1_600_000)
         self.assertEqual(summary.source_power_w["ups-a"], 800_000)
@@ -45,7 +45,7 @@ class CapacityAllocationTests(unittest.TestCase):
         state = initial_state(self.snapshot)
         for connection_id in _TRANSFER_CORDS:
             state.connection_closed[connection_id] = True
-        state.component_status["utility-a"] = Availability.FAILED
+        state.out_of_service["utility-a"].add(Availability.FAILED)
         summary = solve_capacity(self.snapshot, state)
         self.assertEqual(summary.served_w, 1_600_000)
         self.assertEqual(summary.battery_source_ids, ("ups-a",))
@@ -54,7 +54,7 @@ class CapacityAllocationTests(unittest.TestCase):
 
     def test_stored_energy_covers_only_what_no_live_source_reaches(self) -> None:
         state = initial_state(self.snapshot)
-        state.component_status["utility-a"] = Availability.FAILED
+        state.out_of_service["utility-a"].add(Availability.FAILED)
         state.connection_closed["pdu-b-to-load-1-transfer"] = True
         summary = solve_capacity(self.snapshot, state)
         self.assertEqual(summary.served_w, 1_600_000)
@@ -64,7 +64,7 @@ class CapacityAllocationTests(unittest.TestCase):
 
     def test_open_or_unavailable_path_never_carries_flow(self) -> None:
         state = initial_state(self.snapshot)
-        state.component_status["pdu-b"] = Availability.MAINTENANCE
+        state.out_of_service["pdu-b"].add(Availability.MAINTENANCE)
         summary = solve_capacity(self.snapshot, state)
         self.assertEqual(summary.served_w, 800_000)
         self.assertEqual(summary.unserved_w, 800_000)
@@ -100,7 +100,7 @@ class CapacityAllocationTests(unittest.TestCase):
     def test_unavailable_load_is_never_served(self) -> None:
         snapshot = parse_snapshot(minimal_snapshot_data())
         state = initial_state(snapshot)
-        state.component_status["load"] = Availability.FAILED
+        state.out_of_service["load"].add(Availability.FAILED)
         summary = solve_capacity(snapshot, state)
         self.assertEqual(summary.load_service_w["load"], 0)
         self.assertEqual(summary.served_w, 0)

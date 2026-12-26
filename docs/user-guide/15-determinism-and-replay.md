@@ -59,7 +59,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-2a150a3e09f5ac0e", "right_run_id": "run-2a150a3e09f5ac0e", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-65fd99adfe5fba11", "right_run_id": "run-65fd99adfe5fba11", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -72,13 +72,13 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": true, "replay_run_id": "run-2a150a3e09f5ac0e"}
+{"actual_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "expected_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "matches": true, "replay_run_id": "run-65fd99adfe5fba11"}
 ```
 
 Exit code 0. A mismatch exits 5 and reports both hashes:
 
 ```json
-{"actual_computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": false, "replay_run_id": "run-42538ad547fbb056"}
+{"actual_computation_hash": "6ede94eb162f5622c5cd8affd7dcee036e241911e8db2c95593bb2d964b06dc5", "expected_computation_hash": "65fd99adfe5fba113b948325f3c2780d5062ccff20ae3357619aef4b1299e443", "matches": false, "replay_run_id": "run-6ede94eb162f5622"}
 ```
 
 A `matches: false` is never coerced to success. When the engine that wrote the
@@ -92,7 +92,7 @@ original record.
 
 The bundled fixtures verify identically across interfaces. Running
 `REF-DC-2N-001` through the CLI and through the API both yield
-`3b614f88d89e9bc3c11a0806402ed1e0154264248b504ec93e3faba4550498b7`.
+`4540c182255cf41ba0e665f2de42f7012ff94c7ab90ee7d743c1393f1f01c3cf`.
 
 ## Proving the hash moves
 
@@ -107,10 +107,10 @@ and
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "run_id": "run-42538ad547fbb056"}
+{"computation_hash": "6ede94eb162f5622c5cd8affd7dcee036e241911e8db2c95593bb2d964b06dc5", "run_id": "run-6ede94eb162f5622"}
 ```
 
-Base hash `2a150a3e…`, new hash `42538ad5…`. One millisecond, an entirely
+Base hash `65fd99ad…`, new hash `6ede94eb…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -119,7 +119,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "b62322b75bb9a21bfb2e0cf0e04c1cf33dcf5a0a39b1bd06153277dbb06d2246", "run_id": "run-b62322b75bb9a21b"}
+{"computation_hash": "608a81da32b25d27f30949d1a3636df1e4491f71921d2514c5d54780fbb5830e", "run_id": "run-608a81da32b25d27"}
 ```
 
 Now compare:
@@ -129,7 +129,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-2a150a3e09f5ac0e", "metric_differences": {}, "right_run_id": "run-b62322b75bb9a21b", "same_computation": false}
+{"left_run_id": "run-65fd99adfe5fba11", "metric_differences": {}, "right_run_id": "run-608a81da32b25d27", "same_computation": false}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -176,7 +176,7 @@ in the results differs. The step between the versions says what else can:
 | MAJOR | Anything in the result: metrics, timeline, transitions, alarms, telemetry, explanations. A run that gave a result can also stop with an error |
 | MINOR | Which inputs run: one that was rejected or that stopped can give a result, or another error. The other results differ only in their version and hashes |
 | PATCH | The version and the hashes only |
-| `-dev.N` | What the release that it leads to can change. For `2.0.0-dev.1`, that is anything in the result |
+| `-dev.N` | What the release that it leads to can change. For `2.0.0-dev.2`, that is anything in the result |
 
 A step says what can differ, not that it does. The 1.0.0 engine gives the same
 metrics, timelines and alarms for the five reference scenarios as this one. For
@@ -240,10 +240,10 @@ inputs. That is a genuinely valuable property and it is the only one on offer.
 When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
-engine 2.0.0-dev.1
+engine 2.0.0-dev.2
 snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash 8634a4bec5c50df6b0ec013e5ee36d3d8b59f90bec75fa83d8588980413d4ee6
+computation_hash 037c7421e0e7148876e3fa74f479fa6d3cfb4d878cabe81acbe3b5ea99976fac
 ```
 
 With those, anyone holding the same two input files and that engine can
