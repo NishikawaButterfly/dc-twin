@@ -1,0 +1,31 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "GUIDE-2N-FEED-LOSS-BOTH-CORDS",
+  "label": "Utility A loss while both cords of both PDUs are closed",
+  "snapshot_id": "reference-2n",
+  "horizon_ms": 600000,
+  "resolution_ms": 600000,
+  "data_classification": "synthetic",
+  "events": [
+    {
+      "id": "event-001-close-transfer-cords",
+      "time_ms": 0,
+      "kind": "atomic_transfer",
+      "open_connection_ids": [],
+      "close_connection_ids": [
+        "pdu-a-to-load-1-transfer",
+        "pdu-a-to-load-2-transfer",
+        "pdu-b-to-load-1-transfer",
+        "pdu-b-to-load-2-transfer"
+      ]
+    },
+    {
+      "id": "event-002-utility-a-failure",
+      "time_ms": 60000,
+      "kind": "component_failure",
+      "component_id": "utility-a",
+      "status": "failed"
+    }
+  ]
+}

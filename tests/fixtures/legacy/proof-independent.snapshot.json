@@ -1,0 +1,213 @@
+{
+  "schema_id": "dc-twin.electrical-design-snapshot",
+  "schema_version": "1.0.0",
+  "snapshot_id": "proof-independent",
+  "design_revision": "1.0.0",
+  "data_classification": "synthetic",
+  "provenance": {
+    "title": "Synthetic two-path design whose paths stay separate up to each load",
+    "created_by": "NishikawaButterfly",
+    "method": "Purpose-built fictional topology for deterministic software verification; no operational, customer, or site data was used."
+  },
+  "units": {
+    "power": "W",
+    "energy": "mJ",
+    "time": "ms"
+  },
+  "assumptions": [
+    "The model allocates lossless active-power capacity only.",
+    "Every component other than the loads is rated 1.2 MW, against a total demand of 1 MW, so either path alone can carry both loads.",
+    "Each UPS has 80 kWh of initially available modeled energy and no recharge behavior.",
+    "Each PDU feeds both loads over its own connections."
+  ],
+  "components": [
+    {
+      "id": "utility-a",
+      "label": "Synthetic utility source A",
+      "kind": "utility",
+      "path": "A",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "board-a",
+      "label": "Synthetic main board A",
+      "kind": "switchgear",
+      "path": "A",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "ups-a",
+      "label": "Synthetic UPS A",
+      "kind": "ups",
+      "path": "A",
+      "capacity_w": 1200000,
+      "initial_status": "available",
+      "usable_energy_mj": 288000000000,
+      "low_energy_threshold_pct": 25
+    },
+    {
+      "id": "pdu-a",
+      "label": "Synthetic PDU A",
+      "kind": "pdu",
+      "path": "A",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "utility-b",
+      "label": "Synthetic utility source B",
+      "kind": "utility",
+      "path": "B",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "board-b",
+      "label": "Synthetic main board B",
+      "kind": "switchgear",
+      "path": "B",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "ups-b",
+      "label": "Synthetic UPS B",
+      "kind": "ups",
+      "path": "B",
+      "capacity_w": 1200000,
+      "initial_status": "available",
+      "usable_energy_mj": 288000000000,
+      "low_energy_threshold_pct": 25
+    },
+    {
+      "id": "pdu-b",
+      "label": "Synthetic PDU B",
+      "kind": "pdu",
+      "path": "B",
+      "capacity_w": 1200000,
+      "initial_status": "available"
+    },
+    {
+      "id": "it-hall",
+      "label": "Synthetic IT hall",
+      "kind": "load",
+      "path": "shared",
+      "capacity_w": 800000,
+      "initial_status": "available",
+      "demand_w": 800000,
+      "priority": 1,
+      "service_order": 1
+    },
+    {
+      "id": "office",
+      "label": "Synthetic office",
+      "kind": "load",
+      "path": "shared",
+      "capacity_w": 200000,
+      "initial_status": "available",
+      "demand_w": 200000,
+      "priority": 2,
+      "service_order": 2
+    }
+  ],
+  "connections": [
+    {
+      "id": "utility-a-to-board-a",
+      "from_component": "utility-a",
+      "to_component": "board-a",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "board-a-to-ups-a",
+      "from_component": "board-a",
+      "to_component": "ups-a",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "ups-a-to-pdu-a",
+      "from_component": "ups-a",
+      "to_component": "pdu-a",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "utility-b-to-board-b",
+      "from_component": "utility-b",
+      "to_component": "board-b",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "board-b-to-ups-b",
+      "from_component": "board-b",
+      "to_component": "ups-b",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "ups-b-to-pdu-b",
+      "from_component": "ups-b",
+      "to_component": "pdu-b",
+      "capacity_w": 1200000,
+      "initial_closed": true
+    },
+    {
+      "id": "pdu-a-to-it-hall",
+      "from_component": "pdu-a",
+      "to_component": "it-hall",
+      "capacity_w": 800000,
+      "initial_closed": true
+    },
+    {
+      "id": "pdu-b-to-it-hall",
+      "from_component": "pdu-b",
+      "to_component": "it-hall",
+      "capacity_w": 800000,
+      "initial_closed": true
+    },
+    {
+      "id": "pdu-a-to-office",
+      "from_component": "pdu-a",
+      "to_component": "office",
+      "capacity_w": 200000,
+      "initial_closed": true
+    },
+    {
+      "id": "pdu-b-to-office",
+      "from_component": "pdu-b",
+      "to_component": "office",
+      "capacity_w": 200000,
+      "initial_closed": true
+    }
+  ],
+  "redundancy_groups": [
+    {
+      "id": "utility-2n",
+      "mode": "TWO_N",
+      "members": [
+        "utility-a",
+        "utility-b"
+      ]
+    },
+    {
+      "id": "ups-2n",
+      "mode": "TWO_N",
+      "members": [
+        "ups-a",
+        "ups-b"
+      ]
+    },
+    {
+      "id": "pdu-2n",
+      "mode": "TWO_N",
+      "members": [
+        "pdu-a",
+        "pdu-b"
+      ]
+    }
+  ]
+}

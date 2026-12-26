@@ -1,0 +1,19 @@
+{
+  "description": "What engine 1.0.0 wrote, kept to compare later results with. Each command was run from the root of the repository, and writes its result again, byte for byte. sha256 is the hash of what each command writes, and a test fails when the committed result has another. One result comes from 19b444d, the last commit before #49 changed which sources serve a load. The others come from 395dacd, after it. These results record what the engine did; they are not expected values.",
+  "commands": {
+    "feed-loss.after-49.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@395dacd4793d8cc3950af5b0825e04394dd10695 dc-twin run --force examples/synthetic/reference-2n.snapshot.json tests/fixtures/legacy/feed-loss.scenario.json --output tests/fixtures/legacy/feed-loss.after-49.result.json",
+    "feed-loss.before-49.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@19b444dcc2c8109ec14296447a0be3ccf4723b16 dc-twin run --force examples/synthetic/reference-2n.snapshot.json tests/fixtures/legacy/feed-loss.scenario.json --output tests/fixtures/legacy/feed-loss.before-49.result.json",
+    "healthy-coarse.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@395dacd4793d8cc3950af5b0825e04394dd10695 dc-twin run --force examples/synthetic/reference-2n.snapshot.json tests/fixtures/legacy/healthy-coarse.scenario.json --output tests/fixtures/legacy/healthy-coarse.result.json",
+    "minimal.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@395dacd4793d8cc3950af5b0825e04394dd10695 dc-twin run --force tests/fixtures/legacy/minimal.snapshot.json tests/fixtures/legacy/minimal.scenario.json --output tests/fixtures/legacy/minimal.result.json",
+    "proof-independent.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@395dacd4793d8cc3950af5b0825e04394dd10695 dc-twin run --force tests/fixtures/legacy/proof-independent.snapshot.json tests/fixtures/legacy/proof-independent.scenario.json --output tests/fixtures/legacy/proof-independent.result.json",
+    "proof-shared-bus.result.json": "uvx --from git+https://github.com/NishikawaButterfly/dc-twin@395dacd4793d8cc3950af5b0825e04394dd10695 dc-twin run --force tests/fixtures/legacy/proof-shared-bus.snapshot.json tests/fixtures/legacy/proof-shared-bus.scenario.json --output tests/fixtures/legacy/proof-shared-bus.result.json"
+  },
+  "sha256": {
+    "feed-loss.after-49.result.json": "42894cb91bf80dd13489615bcc8218103d97d68391e6539c5e2084409f938a72",
+    "feed-loss.before-49.result.json": "033493fa84534116c18248c8e3124f2f45cdb094aa18b3a6ddab451777f325e4",
+    "healthy-coarse.result.json": "dfd1f29116eb6a93affa553c8436d3bfb1ac91c5af42ae5ad8400557e7a3a9d9",
+    "minimal.result.json": "d376f7e313850381fff97098d6d02ec6c660d957c020c8f1b57ab83bbcbaf370",
+    "proof-independent.result.json": "bc765d6969c8e9487fe4dd40c247b4c94da391348bd842fa34f46023f4ea4791",
+    "proof-shared-bus.result.json": "10bc0a2e59f7858da4d7b8b73c537d4d9716904d8128f656a0590c8f6f0c57ee"
+  }
+}

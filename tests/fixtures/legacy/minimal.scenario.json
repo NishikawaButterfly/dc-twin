@@ -1,0 +1,11 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "minimal-scenario",
+  "label": "Synthetic minimal scenario",
+  "snapshot_id": "minimal",
+  "horizon_ms": 1000,
+  "resolution_ms": 100,
+  "data_classification": "synthetic",
+  "events": []
+}

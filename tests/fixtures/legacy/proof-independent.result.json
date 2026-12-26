@@ -1,0 +1,229 @@
+{
+  "alarms": [],
+  "computation_hash": "a811238c731ebf82bbe9f7fa214908f055aa920e72df67b7002eef803fa4f548",
+  "engine_version": "1.0.0",
+  "explanations": {
+    "interruption_duration_ms": {
+      "event_refs": [],
+      "formula": "sum(segment_duration_ms where unserved_w > 0)",
+      "input_refs": [
+        "snapshot:proof-independent",
+        "scenario:PROOF-INDEPENDENT-BASE"
+      ],
+      "summary": "Duration of intervals with any modeled unserved load."
+    },
+    "modeled_redundancy_state": {
+      "event_refs": [],
+      "formula": "worst observed deterministic segment state",
+      "input_refs": [
+        "snapshot:proof-independent",
+        "scenario:PROOF-INDEPENDENT-BASE"
+      ],
+      "summary": "Scenario evidence only; it is not a Tier or code-compliance classification."
+    },
+    "peak_stranded_capacity_w": {
+      "event_refs": [],
+      "formula": "max(min(unserved_w, available_source_capacity_w - used_source_capacity_w))",
+      "input_refs": [
+        "snapshot:proof-independent",
+        "scenario:PROOF-INDEPENDENT-BASE"
+      ],
+      "summary": "Capacity isolated from unmet load; this is not ordinary spare margin."
+    },
+    "service_ratio_ppm": {
+      "event_refs": [],
+      "formula": "round_half_up(served_energy_mj * 1_000_000 / demanded_energy_mj)",
+      "input_refs": [
+        "snapshot:proof-independent",
+        "scenario:PROOF-INDEPENDENT-BASE"
+      ],
+      "summary": "Scenario service ratio only; this is not annual availability."
+    },
+    "unserved_energy_mj": {
+      "event_refs": [],
+      "formula": "sum(unserved_w * segment_duration_ms)",
+      "input_refs": [
+        "snapshot:proof-independent",
+        "scenario:PROOF-INDEPENDENT-BASE"
+      ],
+      "summary": "Integrated 0 mJ of unmet modeled demand."
+    }
+  },
+  "metrics": {
+    "demanded_energy_mj": 600000000000,
+    "interruption_count": 0,
+    "interruption_duration_ms": 0,
+    "minimum_served_w": 1000000,
+    "modeled_redundancy_state": "two_n",
+    "peak_demand_w": 1000000,
+    "peak_served_w": 1000000,
+    "peak_stranded_capacity_w": 0,
+    "served_energy_mj": 600000000000,
+    "service_ratio_ppm": 1000000,
+    "unserved_energy_mj": 0
+  },
+  "run_id": "run-a811238c731ebf82",
+  "scenario": {
+    "horizon_ms": 600000,
+    "label": "Independent-path proof design in normal operation",
+    "scenario_id": "PROOF-INDEPENDENT-BASE"
+  },
+  "scenario_hash": "e70e27efec2c97dd2e9c5a1c443626cab8cbbccf42c5e204ee94444d5d02bcee",
+  "schema_id": "dc-twin.simulation-result",
+  "schema_version": "1.0.0",
+  "snapshot_hash": "8fd67f01b252bf5394b179fbc4744bd9b282ca449b41c956c5d1f7b9f48bc9fa",
+  "telemetry": [
+    {
+      "component_id": "system",
+      "metric": "demand_w",
+      "quality": "synthetic",
+      "sequence": 0,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1000000
+    },
+    {
+      "component_id": "system",
+      "metric": "served_w",
+      "quality": "synthetic",
+      "sequence": 1,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1000000
+    },
+    {
+      "component_id": "system",
+      "metric": "unserved_w",
+      "quality": "synthetic",
+      "sequence": 2,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "ups-a",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 3,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 288000000000
+    },
+    {
+      "component_id": "ups-b",
+      "metric": "stored_energy_mj",
+      "quality": "synthetic",
+      "sequence": 4,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "mJ",
+      "value": 288000000000
+    },
+    {
+      "component_id": "utility-a",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 5,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 1000000
+    },
+    {
+      "component_id": "utility-b",
+      "metric": "source_power_w",
+      "quality": "synthetic",
+      "sequence": 6,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 0
+    },
+    {
+      "component_id": "it-hall",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 7,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 800000
+    },
+    {
+      "component_id": "office",
+      "metric": "served_power_w",
+      "quality": "synthetic",
+      "sequence": 8,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "W",
+      "value": 200000
+    },
+    {
+      "component_id": "system",
+      "metric": "modeled_redundancy_state",
+      "quality": "synthetic",
+      "sequence": 9,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "time_ms": 600000,
+      "unit": "state",
+      "value": "two_n"
+    }
+  ],
+  "timeline": [
+    {
+      "battery_energy_mj": {
+        "ups-a": 288000000000,
+        "ups-b": 288000000000
+      },
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "board-a-to-ups-a": 1000000,
+        "board-b-to-ups-b": 0,
+        "pdu-a-to-it-hall": 800000,
+        "pdu-a-to-office": 200000,
+        "pdu-b-to-it-hall": 0,
+        "pdu-b-to-office": 0,
+        "ups-a-to-pdu-a": 1000000,
+        "ups-b-to-pdu-b": 0,
+        "utility-a-to-board-a": 1000000,
+        "utility-b-to-board-b": 0
+      },
+      "demand_w": 1000000,
+      "end_ms": 600000,
+      "load_service_w": {
+        "it-hall": 800000,
+        "office": 200000
+      },
+      "redundancy_state": "two_n",
+      "served_w": 1000000,
+      "source_power_w": {
+        "utility-a": 1000000,
+        "utility-b": 0
+      },
+      "start_ms": 0,
+      "state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0
+    }
+  ],
+  "transitions": [
+    {
+      "after_state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "alarms_cleared": [],
+      "alarms_raised": [],
+      "before_state_hash": "5a5284554e25559fdcaaf29f453fd3688027d001eef249bab5c39d2562788689",
+      "event_id": "system.initialized",
+      "event_kind": "system_initialization",
+      "sequence": 0,
+      "target_id": null,
+      "time_ms": 0
+    }
+  ]
+}
