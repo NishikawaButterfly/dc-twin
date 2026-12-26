@@ -126,6 +126,20 @@
       "scenario_hash": "1276592d374866c36d848a3983ed6034e90c800d96614b6f96b7f118fcf5e9ad",
       "content_hash": "b0763da1578b264919ef235546b4e7e060d77fb01f33788bc59b5a5febea1761",
       "computation_hash": "0376d7bf36d3e61bbc38c9ca8d9e00913df2a1532463c2ba3362936c8802a227"
+    },
+    "tests/fixtures/overlap/failure-in-maintenance.scenario.json": {
+      "snapshot": "tests/fixtures/legacy/minimal.snapshot.json",
+      "snapshot_hash": "efcc0d6cb88eaa9525cbe8599228130e6c8dca05214bfb43c9337084ea10313d",
+      "scenario_hash": "8a7b2bafe06e30f52c334048e16bf1e175b2e795ded40a70e4903c38662e909a",
+      "content_hash": "73fd8a4ac8b386140bebc50d811ed16165f664ea1637e79107aab2e3daba202d",
+      "computation_hash": "5032165b4a34d97e28f1cf8ce277817f52e4933e13347d005cd216f7447574d3"
+    },
+    "tests/fixtures/overlap/maintenance-in-failure.scenario.json": {
+      "snapshot": "tests/fixtures/legacy/minimal.snapshot.json",
+      "snapshot_hash": "efcc0d6cb88eaa9525cbe8599228130e6c8dca05214bfb43c9337084ea10313d",
+      "scenario_hash": "dd536eaeff25dfd1545ba3a20d0fd758682baa181fc8a53e30646980505e534c",
+      "content_hash": "44f8b905d9ba3bd305077cd1406dccc2292dea9cc92f5f4c4d66464f20e9dd35",
+      "computation_hash": "0689b5cbed3527fee00e8139a636e7c19f9446647ee0094a019862b52857f0fc"
     }
   }
 }
