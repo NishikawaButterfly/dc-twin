@@ -92,6 +92,20 @@
       "content_hash": "1cefae7fac29073ef8851ab7ce66e89e9ff31725b4573530f0abebe4074b9c57",
       "computation_hash": "2ffa45dbf474736e6f5ed26856ba034aa95a03bc5871bc66c778d1dceac08959"
     },
+    "tests/fixtures/allocation/stored-split.scenario.json": {
+      "snapshot": "tests/fixtures/allocation/stored-split.snapshot.json",
+      "snapshot_hash": "ea4aed963709fc1cccb8db07bf6703f47abeff8e37b42a5d5fb6944a1e94cdd8",
+      "scenario_hash": "483c34daddb0dba2e7bad5c0d50e753f9a34c8c7c09c8f1657fe224c22d4f7a2",
+      "content_hash": "8b894e41df07836d7c115fb779cf97a02892a084da2449e5d8d8c5ce16057abd",
+      "computation_hash": "09f43d863c762a17b20ba0b24ae3065ca710166c8087f66f9521c3c1bd043f8c"
+    },
+    "tests/fixtures/allocation/two-feeds.scenario.json": {
+      "snapshot": "tests/fixtures/allocation/two-feeds.snapshot.json",
+      "snapshot_hash": "9705e69ce6dc3004fbfd7430a88f049dd10248798904a37b081733836de874ba",
+      "scenario_hash": "e89ecf15ab8507aed72ec1f583d22f165c2b617c23bcafdc06896aba4448feaa",
+      "content_hash": "25da8a9acca0b479f7e76597eb46414d1b1d7d445be16db02fa87a7c3f3eaecc",
+      "computation_hash": "f74fccd1fc2e61d662fab4c5f909e8094b833d7712833ccb06a5e1bfdd59bf55"
+    },
     "tests/fixtures/legacy/feed-loss.scenario.json": {
       "snapshot": "examples/synthetic/reference-2n.snapshot.json",
       "snapshot_hash": "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f",

@@ -1,0 +1,21 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "stored-split",
+  "label": "UPS 2 leaves load L at 500 ms",
+  "snapshot_id": "stored-split",
+  "horizon_ms": 10000,
+  "resolution_ms": 10000,
+  "data_classification": "synthetic",
+  "events": [
+    {
+      "id": "open-ups-2-to-load-l",
+      "time_ms": 500,
+      "kind": "atomic_transfer",
+      "open_connection_ids": [
+        "ups-2-to-load-l"
+      ],
+      "close_connection_ids": []
+    }
+  ]
+}

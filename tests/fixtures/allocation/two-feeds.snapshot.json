@@ -1,0 +1,123 @@
+{
+  "schema_id": "dc-twin.electrical-design-snapshot",
+  "schema_version": "1.0.0",
+  "snapshot_id": "two-feeds",
+  "design_revision": "1",
+  "data_classification": "synthetic",
+  "provenance": {
+    "title": "Synthetic pair of feeds with one load on both and one on a single feed",
+    "created_by": "test suite",
+    "method": "Hand-authored test fixture"
+  },
+  "units": {
+    "power": "W",
+    "energy": "mJ",
+    "time": "ms"
+  },
+  "assumptions": [
+    "Lossless active-power capacity."
+  ],
+  "components": [
+    {
+      "id": "utility-1",
+      "label": "Synthetic utility of bus X",
+      "kind": "utility",
+      "path": "A",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "utility-2",
+      "label": "Synthetic utility of bus Y",
+      "kind": "utility",
+      "path": "B",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "bus-x",
+      "label": "Synthetic bus X",
+      "kind": "switchgear",
+      "path": "A",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "bus-y",
+      "label": "Synthetic bus Y",
+      "kind": "switchgear",
+      "path": "B",
+      "capacity_w": 100,
+      "initial_status": "available"
+    },
+    {
+      "id": "critical-load",
+      "label": "Synthetic load on both buses",
+      "kind": "load",
+      "path": "shared",
+      "capacity_w": 100,
+      "initial_status": "available",
+      "demand_w": 100,
+      "priority": 1,
+      "service_order": 1
+    },
+    {
+      "id": "lab-load",
+      "label": "Synthetic load on bus X alone",
+      "kind": "load",
+      "path": "shared",
+      "capacity_w": 100,
+      "initial_status": "available",
+      "demand_w": 100,
+      "priority": 2,
+      "service_order": 1
+    }
+  ],
+  "connections": [
+    {
+      "id": "utility-1-to-bus-x",
+      "from_component": "utility-1",
+      "to_component": "bus-x",
+      "capacity_w": 100,
+      "initial_closed": true
+    },
+    {
+      "id": "utility-2-to-bus-y",
+      "from_component": "utility-2",
+      "to_component": "bus-y",
+      "capacity_w": 100,
+      "initial_closed": true
+    },
+    {
+      "id": "bus-x-to-critical-load",
+      "from_component": "bus-x",
+      "to_component": "critical-load",
+      "capacity_w": 100,
+      "initial_closed": true
+    },
+    {
+      "id": "bus-y-to-critical-load",
+      "from_component": "bus-y",
+      "to_component": "critical-load",
+      "capacity_w": 100,
+      "initial_closed": true
+    },
+    {
+      "id": "bus-x-to-lab-load",
+      "from_component": "bus-x",
+      "to_component": "lab-load",
+      "capacity_w": 100,
+      "initial_closed": true
+    }
+  ],
+  "redundancy_groups": [
+    {
+      "id": "sources",
+      "mode": "N",
+      "members": [
+        "utility-1",
+        "utility-2"
+      ]
+    }
+  ]
+}

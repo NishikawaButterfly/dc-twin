@@ -1,0 +1,11 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "two-feeds",
+  "label": "Two feeds that can serve both loads together",
+  "snapshot_id": "two-feeds",
+  "horizon_ms": 1000,
+  "resolution_ms": 1000,
+  "data_classification": "synthetic",
+  "events": []
+}
