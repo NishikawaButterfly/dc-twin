@@ -38,12 +38,17 @@ dc-twin validate-scenario guide-2n.snapshot.json feed-loss-2n.scenario.json
 
 ## The guarantee
 
-> Same canonical inputs, same engine version, same computation hash. Always.
+> Same canonical inputs, same released engine version, same computation hash.
 
 Not "usually", not "on the same platform". The kernel sorts source identifiers
 and adjacency lists before traversal specifically so the answer cannot depend
 on dictionary order, filesystem order or database order. Energy accounting is
 integer, so it cannot depend on floating-point behaviour.
+
+The 1.0.0 engine is the exception. It changed after the 0.2.0 release and kept
+its version, which is why the version now follows the rules
+[below](#what-another-engine-version-means). A `-dev` version, as in this
+guide, is not a release.
 
 Run the same inputs twice into different files:
 
@@ -76,8 +81,10 @@ Exit code 0. A mismatch exits 5 and reports both hashes:
 {"actual_computation_hash": "42538ad547fbb056c6e688e1c62279e8cf0c346b16f1029ff223e1640a59f78a", "expected_computation_hash": "2a150a3e09f5ac0e5df0956965efa8d13c1758134e911dd142c4d614db66538c", "matches": false, "replay_run_id": "run-42538ad547fbb056"}
 ```
 
-A `matches: false` is never coerced to success. It is evidence of semantic
-drift and should fail a release gate.
+A `matches: false` is never coerced to success. When the engine that wrote the
+result has the version of the engine that replays it, and the inputs are the
+same, it is evidence of semantic drift and should fail a release gate. When the
+versions differ, the hashes differ too, and the mismatch says nothing more.
 
 The API has the same operation at `POST /api/v1/runs/{run_id}/replay`, which
 recomputes the bundled fixture behind a retained run without mutating the
@@ -158,6 +165,37 @@ metric, every flow, every alarm and every per-segment state hash untouched.
 So the hash answers "is this the same run", not "is this the same conclusion".
 Those are different questions and you need both.
 
+## What another engine version means
+
+The computation hash covers `engine_version`. So two engine versions give two
+computation hashes and two run IDs for the same inputs, even when nothing else
+in the results differs. The step between the versions says what else can:
+
+| Step | What can differ for the same inputs |
+|---|---|
+| MAJOR | Anything in the result: metrics, timeline, transitions, alarms, telemetry, explanations. A run that gave a result can also stop with an error |
+| MINOR | Which inputs run: one that was rejected or that stopped can give a result, or another error. The other results differ only in their version and hashes |
+| PATCH | The version and the hashes only |
+| `-dev.N` | What the release that it leads to can change. For `2.0.0-dev.1`, that is anything in the result |
+
+A step says what can differ, not that it does. The 1.0.0 engine gives the same
+metrics, timelines and alarms for the five reference scenarios as this one. For
+the feed loss of chapter 5, the 0.2.0 release discharged a UPS that this engine
+leaves full. `CHANGELOG.md` says under "Changed results" which runs of the
+repository moved, and why.
+
+So compare `engine_version` before you compare hashes:
+
+- **Same version, same input hashes, other computation hash.** With a released
+  version, this is a defect. Report it.
+- **Another version.** The hashes cannot match. `dc-twin compare` still
+  compares the metrics. To verify the old result itself, replay it with the
+  version that wrote it.
+
+The rules follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[ADR 0003](../../adr/0003-engine-version.md) has them in full, with the check
+that holds the engine to them.
+
 ## The per-segment state hash
 
 Each timeline segment carries its own `state_hash`, a SHA-256 of the canonical
@@ -194,8 +232,8 @@ wrong in the same way.
 
 Determinism buys you one thing, and it is worth having: it removes the tool
 from the list of things that could explain a disagreement. If two engineers
-get different answers from dc-twin, they have different inputs. That is a
-genuinely valuable property and it is the only one on offer.
+get different answers from the same release of dc-twin, they have different
+inputs. That is a genuinely valuable property and it is the only one on offer.
 
 ## Recording provenance with a result
 
@@ -208,8 +246,8 @@ scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c
 computation_hash 8634a4bec5c50df6b0ec013e5ee36d3d8b59f90bec75fa83d8588980413d4ee6
 ```
 
-With those, anyone holding the same two input files can reproduce your result
-exactly, and anyone holding a *different* input file can prove it is different
+With those, anyone holding the same two input files and that engine can
+reproduce your result exactly, and anyone holding a *different* input file can prove it is different
 without reading it.
 
 ---

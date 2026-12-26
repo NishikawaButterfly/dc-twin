@@ -62,7 +62,7 @@ Now the important caveat. That 94.7% describes this artificial ten-minute story 
 
 ## Why the same result hash matters
 
-Every run ends with a hash, a short fingerprint computed from the full result. The rule the engine commits to is simple: same inputs and same model version, same hash, always.
+Every run ends with a hash, a short fingerprint computed from the full result. The rule the engine commits to is simple: same inputs and same released engine version, same hash. The 1.0.0 engine is the exception, as [chapter 15 of the user guide](user-guide/15-determinism-and-replay.md#the-guarantee) explains.
 
 That buys a reviewer something concrete. You do not have to trust my table. You can run the scenario on your own machine, or press "Replay and verify" in the explorer, and check that your fingerprint matches mine. If I had fudged a number, or if the result depended on my operating system or on the order some directory listing happened to return, the hashes would not match. Determinism turns "believe me" into "check me". The hand calculations in [REFERENCE_SCENARIO.md](REFERENCE_SCENARIO.md) let you verify the arithmetic with a pocket calculator too.
 

@@ -118,8 +118,9 @@ dc-twin run examples/synthetic/reference-2n.snapshot.json `
 
 If your hash for `REF-DC-2N-HEALTHY` differs from
 `8f1817b83c9d49d8a5a8832ccffc4eadcaf2298d6cdcffdc1d8ada8f117a3717`, you are on
-a different engine version and the specific numbers in this guide will not
-match yours. The reasoning still will.
+a different engine version and the hashes in this guide will not match yours.
+[Chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
+says what else can differ.
 
 ---
 
