@@ -1,0 +1,40 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "maintenance-in-failure",
+  "label": "Bus maintenance after its failure, ended after the bus is restored",
+  "snapshot_id": "minimal",
+  "horizon_ms": 1000,
+  "resolution_ms": 100,
+  "data_classification": "synthetic",
+  "events": [
+    {
+      "id": "component_failure-100",
+      "time_ms": 100,
+      "kind": "component_failure",
+      "component_id": "bus",
+      "status": "failed"
+    },
+    {
+      "id": "maintenance_start-200",
+      "time_ms": 200,
+      "kind": "maintenance_start",
+      "component_id": "bus",
+      "status": "maintenance"
+    },
+    {
+      "id": "component_restore-300",
+      "time_ms": 300,
+      "kind": "component_restore",
+      "component_id": "bus",
+      "status": "available"
+    },
+    {
+      "id": "maintenance_end-600",
+      "time_ms": 600,
+      "kind": "maintenance_end",
+      "component_id": "bus",
+      "status": "available"
+    }
+  ]
+}

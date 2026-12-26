@@ -166,7 +166,7 @@ class _Run:
     ) -> None:
         before_hash = _state_hash(self.state)
         candidate = self.state.clone()
-        direct_raised, direct_cleared = _apply_event(self.snapshot, candidate, event, self.alarms)
+        direct_raised, direct_cleared = _apply_event(candidate, event, self.alarms)
         _validate_runtime_switching(self.snapshot, candidate)
         self.state = candidate
         self.summary = solve_capacity(self.snapshot, self.state)
@@ -368,7 +368,6 @@ _STATUS_EVENT_KINDS = frozenset(
 
 
 def _apply_event(
-    snapshot: Snapshot,
     state: RuntimeState,
     event: Event,
     alarms: _AlarmLedger,
@@ -385,13 +384,14 @@ def _apply_event(
     if component_id is None:
         raise InvariantError("engine.event_target", f"{event.id} has no target.")
     if event.kind in _STATUS_EVENT_KINDS:
-        return _apply_status_event(snapshot, state, event, alarms, component_id)
+        return _apply_status_event(state, event, alarms, component_id)
     if event.kind is EventKind.GENERATOR_RUNNING:
-        state.component_status[component_id] = Availability.AVAILABLE
+        # Validation lets a generator start after a failed start, not in another failure.
+        state.out_of_service[component_id].discard(Availability.FAILED)
         state.generator_running.add(component_id)
         cleared.extend(alarms.clear(f"generator_start_failed:{component_id}"))
     elif event.kind is EventKind.GENERATOR_START_FAILURE:
-        state.component_status[component_id] = Availability.FAILED
+        state.out_of_service[component_id].add(Availability.FAILED)
         state.generator_running.discard(component_id)
         raised.append(
             alarms.raise_alarm(
@@ -413,22 +413,18 @@ def _apply_event(
 
 
 def _apply_status_event(
-    snapshot: Snapshot,
     state: RuntimeState,
     event: Event,
     alarms: _AlarmLedger,
     component_id: str,
 ) -> tuple[list[str], list[str]]:
+    """Begin or end the failure or the maintenance of a component, and leave the other as it is."""
+
     raised: list[str] = []
     cleared: list[str] = []
-    if event.status is None:
-        raise InvariantError("engine.event_status", f"{event.id} has no status.")
-    state.component_status[component_id] = event.status
-    if snapshot.component_by_id[component_id].kind is ComponentKind.GENERATOR and (
-        event.status is not Availability.AVAILABLE
-    ):
-        state.generator_running.discard(component_id)
+    reasons = state.out_of_service[component_id]
     if event.kind is EventKind.COMPONENT_FAILURE:
+        reasons.add(Availability.FAILED)
         raised.append(
             alarms.raise_alarm(
                 time_ms=event.time_ms,
@@ -440,8 +436,11 @@ def _apply_status_event(
             )
         )
     elif event.kind is EventKind.COMPONENT_RESTORE:
+        reasons.discard(Availability.FAILED)
         cleared.extend(alarms.clear(f"component_failed:{component_id}"))
+        cleared.extend(alarms.clear(f"generator_start_failed:{component_id}"))
     elif event.kind is EventKind.MAINTENANCE_START:
+        reasons.add(Availability.MAINTENANCE)
         raised.append(
             alarms.raise_alarm(
                 time_ms=event.time_ms,
@@ -453,7 +452,10 @@ def _apply_status_event(
             )
         )
     elif event.kind is EventKind.MAINTENANCE_END:
+        reasons.discard(Availability.MAINTENANCE)
         cleared.extend(alarms.clear(f"maintenance_active:{component_id}"))
+    if reasons:
+        state.generator_running.discard(component_id)
     return raised, cleared
 
 

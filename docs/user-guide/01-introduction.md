@@ -103,7 +103,7 @@ second. Everything in chapter 19 follows from that sentence.
 
 ## Version this guide describes
 
-The runs in this guide were produced against engine version `2.0.0-dev.1`, reported
+The runs in this guide were produced against engine version `2.0.0-dev.2`, reported
 by `dc-twin --version`, the API `/health/live` route and every result envelope.
 Verify yours before comparing hashes:
 
@@ -113,11 +113,11 @@ dc-twin run examples/synthetic/reference-2n.snapshot.json `
 ```
 
 ```json
-{"computation_hash": "8f1817b83c9d49d8a5a8832ccffc4eadcaf2298d6cdcffdc1d8ada8f117a3717", "output": "...\\results\\healthy.json", "run_id": "run-8f1817b83c9d49d8"}
+{"computation_hash": "99ac92200ad8ada15eb3da9c722cb2c9f761b7e8a426768237144af623f72ab2", "output": "...\\results\\healthy.json", "run_id": "run-99ac92200ad8ada1"}
 ```
 
 If your hash for `REF-DC-2N-HEALTHY` differs from
-`8f1817b83c9d49d8a5a8832ccffc4eadcaf2298d6cdcffdc1d8ada8f117a3717`, you are on
+`99ac92200ad8ada15eb3da9c722cb2c9f761b7e8a426768237144af623f72ab2`, you are on
 a different engine version and the hashes in this guide will not match yours.
 [Chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
 says what else can differ.

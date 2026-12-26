@@ -99,3 +99,69 @@ def minimal_scenario_data(*, events: list[dict[str, Any]] | None = None) -> dict
         "data_classification": "synthetic",
         "events": events or [],
     }
+
+
+EVENT_STATUS = {
+    "component_failure": "failed",
+    "component_restore": "available",
+    "maintenance_start": "maintenance",
+    "maintenance_end": "available",
+    "generator_running": "available",
+    "generator_start_failure": "failed",
+}
+
+
+def status_event(time_ms: int, kind: str, component_id: str) -> dict[str, Any]:
+    """Build an event that has a status. Its ID says what it does and when."""
+    return {
+        "id": f"{kind}-{time_ms}",
+        "time_ms": time_ms,
+        "kind": kind,
+        "component_id": component_id,
+        "status": EVENT_STATUS[kind],
+    }
+
+
+def generator_snapshot_data(*, initial_status: str = "available") -> dict[str, Any]:
+    """Build the minimal topology with a generator that can also feed its bus."""
+    data = minimal_snapshot_data()
+    data["components"].append(
+        {
+            "id": "generator",
+            "label": "Synthetic generator",
+            "kind": "generator",
+            "path": "A",
+            "capacity_w": 100,
+            "initial_status": initial_status,
+            "start_delay_ms": 0,
+        }
+    )
+    data["connections"].append(
+        {
+            "id": "generator-bus",
+            "from_component": "generator",
+            "to_component": "bus",
+            "capacity_w": 100,
+            "initial_closed": True,
+        }
+    )
+    return data
+
+
+def active_alarms(result: dict[str, Any]) -> dict[int, list[tuple[str, str | None]]]:
+    """Give the code and component of each alarm that is active after the events of each time."""
+    alarms = {alarm["id"]: (alarm["code"], alarm["component_id"]) for alarm in result["alarms"]}
+    active: set[str] = set()
+    found = {}
+    for transition in result["transitions"]:
+        active |= set(transition["alarms_raised"])
+        active -= set(transition["alarms_cleared"])
+        found[transition["time_ms"]] = sorted(
+            (alarms[alarm_id] for alarm_id in active), key=lambda alarm: (alarm[0], alarm[1] or "")
+        )
+    return found
+
+
+def served_at(result: dict[str, Any]) -> dict[int, int]:
+    """Give the power served from the start of each segment."""
+    return {segment["start_ms"]: segment["served_w"] for segment in result["timeline"]}

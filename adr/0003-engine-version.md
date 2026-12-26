@@ -28,7 +28,7 @@ A release removes `-dev.N` and changes no content. A released version stands for
 
 `examples/synthetic/expected/golden-computations.json` pins the hashes of the inputs, the content and the computation of each scenario in the repository, for one engine version. `scripts/update_golden.py` writes it, and refuses when the content of a run with the same inputs moved and the version does not allow that. A test computes the hashes again and compares, on each Python version and operating system that CI runs the tests on.
 
-Since #49 changes content, the engine is `2.0.0-dev.1` until the next release.
+Since #49 changes content, the engine has a development version of 2.0.0 until the next release, `2.0.0-dev.1` at first.
 
 ## Consequences
 

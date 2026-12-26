@@ -17,8 +17,18 @@ from unittest import mock
 
 from dc_twin.canonical import load_path_strict
 from dc_twin.engine import simulate
+from dc_twin.errors import TopologyError
 from dc_twin.validation import parse_scenario, parse_snapshot
-from tests.helpers import ROOT, minimal_scenario_data, minimal_snapshot_data
+from tests.helpers import (
+    ROOT,
+    active_alarms,
+    minimal_scenario_data,
+    minimal_snapshot_data,
+    reference_scenario_data,
+    reference_snapshot_data,
+    served_at,
+    status_event,
+)
 
 CHECK = "scripts/check_docs.py"
 REBASE = "scripts/rebase_doc_hashes.py"
@@ -176,6 +186,48 @@ class GuideTests(unittest.TestCase):
         snapshot = parse_snapshot(load_path_strict(ROOT / FIXTURES / "guide-2n.snapshot.json"))
         built = {scenario["scenario_id"]: parse_scenario(scenario, snapshot).source_hash}
         self.assertEqual(built, printed)
+
+    def test_chapter_7_states_when_a_component_returns_to_service(self) -> None:
+        chapter = self.chapter("07-events.md")
+        self.assertIn(
+            "A component is in service while it is neither failed nor in maintenance.",
+            " ".join(chapter.split()),
+        )
+        steps = {
+            100: "maintenance_start",
+            200: "component_failure",
+            300: "maintenance_end",
+            600: "component_restore",
+        }
+        snapshot = parse_snapshot(minimal_snapshot_data())
+        events = [status_event(time_ms, kind, "bus") for time_ms, kind in steps.items()]
+        result = simulate(snapshot, parse_scenario(minimal_scenario_data(events=events), snapshot))
+        served, alarms = served_at(result), active_alarms(result)
+        for time_ms, kind in steps.items():
+            codes = [f"`{code}`" for code, component_id in alarms[time_ms] if component_id]
+            row = (
+                f"| {time_ms} ms | `{kind}` | {', '.join(codes) or 'none'} | {served[time_ms]} W |"
+            )
+            with self.subTest(kind=kind):
+                self.assertIn(row, chapter)
+
+    def test_chapters_7_and_20_print_why_a_generator_is_not_started(self) -> None:
+        scenario = reference_scenario_data("healthy.scenario.json")
+        scenario["events"] = [
+            status_event(30_000, "maintenance_start", "generator-a")
+            | {"id": "event-001-generator-a-maintenance-start"},
+            status_event(60_000, "component_failure", "utility-a")
+            | {"id": "event-002-utility-a-failure"},
+            status_event(75_000, "generator_running", "generator-a")
+            | {"id": "event-003-generator-a-running"},
+        ]
+        with self.assertRaises(TopologyError) as context:
+            parse_scenario(scenario, parse_snapshot(reference_snapshot_data()))
+        error = context.exception
+        printed = json.dumps({"detail": str(error), "error_code": error.code})
+        for name in ("07-events.md", "20-troubleshooting.md"):
+            with self.subTest(chapter=name):
+                self.assertIn(f"```json\n{printed}\n```", self.chapter(name))
 
     def test_the_guide_prints_its_inputs_as_the_files_hold_them(self) -> None:
         for path in sorted((ROOT / GUIDE).glob("*.md")):

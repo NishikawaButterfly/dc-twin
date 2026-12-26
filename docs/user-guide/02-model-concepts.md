@@ -94,7 +94,8 @@ equipment behaviour and mostly is not. It is a label, plus five special cases.
 That last point is worth pausing on. `failed` and `maintenance` are
 behaviourally identical inside the capacity solver. The difference is entirely
 in the alarm severity raised (`critical` versus `info`) and in the event kinds
-that set and clear them. A component in maintenance is not "safely isolated"
+that begin and end them. A component can be both at once, and then it returns
+when both have ended. A component in maintenance is not "safely isolated"
 and a component that failed is not "damaged". Both are just out of the graph.
 
 ### The `path` tag

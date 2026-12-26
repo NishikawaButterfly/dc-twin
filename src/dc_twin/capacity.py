@@ -34,8 +34,9 @@ def initial_state(snapshot: Snapshot) -> RuntimeState:
     """Build isolated runtime state from immutable design input."""
 
     return RuntimeState(
-        component_status={
-            component.id: component.initial_status for component in snapshot.components
+        out_of_service={
+            component.id: {component.initial_status} - {Availability.AVAILABLE}
+            for component in snapshot.components
         },
         connection_closed={
             connection.id: connection.initial_closed for connection in snapshot.connections
@@ -64,7 +65,7 @@ def solve_capacity(snapshot: Snapshot, state: RuntimeState) -> CapacityFlowSumma
             component.id
             for component in snapshot.components
             if component.kind is ComponentKind.UPS
-            and state.component_status[component.id] is Availability.AVAILABLE
+            and state.in_service(component.id)
             and state.battery_energy_mj[component.id] > 0
             and component.id not in upstream_energized
         )
@@ -153,10 +154,7 @@ def _allocate(
             continue
         for load in loads:
             remaining_demand = state.demand_w[load.id] - load_service[load.id]
-            if (
-                remaining_demand <= 0
-                or state.component_status[load.id] is not Availability.AVAILABLE
-            ):
+            if remaining_demand <= 0 or not state.in_service(load.id):
                 continue
             capacities, tags = _build_network(
                 snapshot,
@@ -200,7 +198,7 @@ def _build_network(
     capacities: dict[Edge, int] = {}
     tags: dict[Edge, tuple[str, str]] = {}
     for component in sorted(snapshot.components, key=lambda item: item.id):
-        if state.component_status[component.id] is not Availability.AVAILABLE:
+        if not state.in_service(component.id):
             continue
         remaining = component.capacity_w - used_component[component.id]
         if remaining <= 0:
@@ -211,9 +209,9 @@ def _build_network(
     for connection in sorted(snapshot.connections, key=lambda item: item.id):
         if not state.connection_closed[connection.id]:
             continue
-        if state.component_status[connection.from_component] is not Availability.AVAILABLE:
+        if not state.in_service(connection.from_component):
             continue
-        if state.component_status[connection.to_component] is not Availability.AVAILABLE:
+        if not state.in_service(connection.to_component):
             continue
         remaining = connection.capacity_w - used_connection[connection.id]
         if remaining <= 0:
@@ -227,7 +225,7 @@ def _build_network(
     for source_id in sources:
         component = snapshot.component_by_id[source_id]
         remaining = component.capacity_w - used_source[source_id]
-        if remaining <= 0 or state.component_status[source_id] is not Availability.AVAILABLE:
+        if remaining <= 0 or not state.in_service(source_id):
             continue
         edge = ("@source", f"in:{source_id}")
         capacities[edge] = remaining
@@ -307,7 +305,7 @@ def _non_battery_sources(snapshot: Snapshot, state: RuntimeState) -> tuple[str, 
         sorted(
             component.id
             for component in snapshot.components
-            if state.component_status[component.id] is Availability.AVAILABLE
+            if state.in_service(component.id)
             and (
                 component.kind is ComponentKind.UTILITY
                 or (
@@ -326,8 +324,8 @@ def _reachable_components(
     for connection in snapshot.connections:
         if (
             state.connection_closed[connection.id]
-            and state.component_status[connection.from_component] is Availability.AVAILABLE
-            and state.component_status[connection.to_component] is Availability.AVAILABLE
+            and state.in_service(connection.from_component)
+            and state.in_service(connection.to_component)
         ):
             adjacency[connection.from_component].append(connection.to_component)
     visited = set(source_ids)
@@ -388,8 +386,8 @@ def _source_path_can_serve_total(
         if (
             components[connection.to_component].kind is ComponentKind.LOAD
             and components[connection.from_component].path == source_path
-            and state.component_status[connection.from_component] is Availability.AVAILABLE
-            and state.component_status[connection.to_component] is Availability.AVAILABLE
+            and state.in_service(connection.from_component)
+            and state.in_service(connection.to_component)
         ):
             candidate.connection_closed[connection.id] = True
     allocation = _allocate(snapshot, candidate, (source_id,))
@@ -416,7 +414,7 @@ def _assert_capacity_invariants(
     for component_id, flow_w in summary.component_flow_w.items():
         if not 0 <= flow_w <= snapshot.component_by_id[component_id].capacity_w:
             raise InvariantError("engine.component_rating", f"Rating exceeded on {component_id}.")
-        if state.component_status[component_id] is not Availability.AVAILABLE and flow_w:
+        if not state.in_service(component_id) and flow_w:
             raise InvariantError(
                 "engine.unavailable_component_flow", f"Unavailable {component_id} carries flow."
             )

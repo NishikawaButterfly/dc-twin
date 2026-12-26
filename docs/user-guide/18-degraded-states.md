@@ -160,8 +160,9 @@ the `maintenance_active` alarm at 30,000 ms is `info` severity and is the
 reason the whole thing went dark. Severity in this model reflects the *kind* of
 event, not its consequence.
 
-**`maintenance_end` does not mean service restored.** It means the component is
-back. Whether the load is served again depends on connection positions.
+**`maintenance_end` does not mean service restored.** It means the maintenance
+is over. The component is back unless it has also
+[failed](07-events.md#a-component-that-is-failed-and-in-maintenance). Whether the load is served again depends on connection positions.
 Compare:
 
 - `guide-2n` maintenance overlap: both cords stayed closed throughout, so

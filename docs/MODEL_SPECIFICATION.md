@@ -52,6 +52,8 @@ A generator is an eligible non-battery source only when its component state is `
 
 Version 1 models reactive starts only. Every `generator_running` or `generator_start_failure` outcome must have a preceding `component_failure` for a utility on the same A or B path. The outcome must occur no earlier than the generator's `start_delay_ms` after the latest such preceding loss. Proactive starts without source loss and early outcomes are rejected as `scenario.generator_without_source_loss` and `scenario.generator_start_too_early`, respectively.
 
+A `generator_running` event for a generator that is failed by a `component_failure` or in maintenance is rejected as `scenario.invalid_status_transition`, and so is one for a generator whose `initial_status` is `failed` or `maintenance` and has not ended. After a `generator_start_failure`, a later `generator_running` is a new attempt.
+
 A UPS passes upstream power while an available utility or running generator can energize it through the current closed, available graph. A UPS becomes a finite battery source only when no such non-battery source can energize it upstream, its own state is `available`, and its stored energy is positive. Version 1 does not model charging, conversion losses, bypass ratings distinct from component capacity, or battery degradation.
 
 ### 3.3 Scenarios
@@ -70,6 +72,19 @@ A scenario has a positive horizon, a positive output resolution no greater than 
 This ordering applies independently of JSON array order. Multiple component events targeting the same component at the same timestamp are rejected as contradictory.
 
 An atomic transfer applies all listed opens and closes as one state transition. The same connection cannot appear in both lists. The event describes a scenario state change; it is not a command to physical equipment.
+
+### 3.4 Component state
+
+A component is `available` while it is neither failed nor in maintenance. While either holds, it is out of service. This corresponds to the down state of [IEC 60050-192:2015, term 192-02-20](https://www.electropedia.org/iev/iev.nsf/display?openform&ievref=192-02-20), which an internal fault or preventive maintenance causes.
+
+The failure and the maintenance are separate, and both can hold at once:
+
+| State | Begins with | Ends with |
+|---|---|---|
+| Failed | `component_failure`, `generator_start_failure`, or `initial_status` | `component_restore`, or `generator_running` after a failed start |
+| In maintenance | `maintenance_start`, or `initial_status` | `maintenance_end` |
+
+An event that begins a state that holds, or ends one that does not, leaves the state as it is. A generator that fails or enters maintenance stops, and needs another `generator_running` after its return. `component_restore` clears `component_failed` and `generator_start_failed`, `generator_running` clears `generator_start_failed`, and `maintenance_end` clears `maintenance_active`.
 
 ## 4. Capacity allocation
 

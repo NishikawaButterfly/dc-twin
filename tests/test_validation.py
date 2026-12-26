@@ -7,7 +7,13 @@ from typing import Any
 from dc_twin.errors import ContractError, DCTwinError, ResourceLimitError, TopologyError
 from dc_twin.models import ComponentKind, EventKind
 from dc_twin.validation import MAX_COMPONENTS, parse_scenario, parse_snapshot
-from tests.helpers import minimal_scenario_data, minimal_snapshot_data, reference_snapshot_data
+from tests.helpers import (
+    generator_snapshot_data,
+    minimal_scenario_data,
+    minimal_snapshot_data,
+    reference_snapshot_data,
+    status_event,
+)
 
 
 class SnapshotValidationTests(unittest.TestCase):
@@ -493,6 +499,81 @@ class ScenarioValidationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(TopologyError, "start delay"):
             parse_scenario(too_early, snapshot)
+
+    def start_generator(self, *kinds: str, initial_status: str = "available") -> None:
+        """Parse events on a generator, one each 100 ms after the utility failed, then its start."""
+        snapshot = parse_snapshot(generator_snapshot_data(initial_status=initial_status))
+        events = [
+            status_event(100 * step, kind, "generator")
+            for step, kind in enumerate((*kinds, "generator_running"), 1)
+        ]
+        # The order of the file does not count.
+        events = [*reversed(events), status_event(0, "component_failure", "source")]
+        parse_scenario(minimal_scenario_data(events=events), snapshot)
+
+    def test_generator_out_of_service_is_not_started(self) -> None:
+        failed = "failed since event component_failure"
+        maintained = "in maintenance since event maintenance_start"
+        for kinds, since in (
+            (["component_failure"], f"{failed}-100"),
+            (["maintenance_start"], f"{maintained}-100"),
+            (["component_failure", "maintenance_start"], f"{failed}-100, {maintained}-200"),
+            (["maintenance_start", "component_failure"], f"{failed}-200, {maintained}-100"),
+            (["component_failure", "maintenance_start", "maintenance_end"], f"{failed}-100"),
+            (["maintenance_start", "component_failure", "component_restore"], f"{maintained}-100"),
+            (["component_failure", "component_failure"], f"{failed}-100"),
+            (["component_failure", "generator_start_failure"], f"{failed}-100"),
+            (["generator_start_failure", "component_failure"], f"{failed}-200"),
+            (["component_failure", "component_restore", "component_failure"], f"{failed}-300"),
+        ):
+            with self.subTest(kinds=kinds):
+                with self.assertRaises(TopologyError) as context:
+                    self.start_generator(*kinds)
+                self.assertEqual(context.exception.code, "scenario.invalid_status_transition")
+                self.assertEqual(
+                    str(context.exception),
+                    f"Event generator_running-{100 * len(kinds) + 100} starts generator "
+                    f"while it is out of service: {since}.",
+                )
+
+    def test_generator_that_begins_out_of_service_is_not_started(self) -> None:
+        for status, state, end in (
+            ("failed", "failed", "component_restore"),
+            ("maintenance", "in maintenance", "maintenance_end"),
+        ):
+            with self.subTest(status=status):
+                with self.assertRaises(TopologyError) as context:
+                    self.start_generator(initial_status=status)
+                self.assertEqual(
+                    str(context.exception),
+                    "Event generator_running-100 starts generator while it is out of service: "
+                    f"{state} since the start of the run.",
+                )
+                self.start_generator(end, initial_status=status)
+
+    def test_generator_that_returned_is_started(self) -> None:
+        for kinds in (
+            ["generator_start_failure"],
+            ["component_failure", "component_restore"],
+            ["maintenance_start", "maintenance_end"],
+            ["component_failure", "maintenance_start", "maintenance_end", "component_restore"],
+            ["maintenance_start", "component_failure", "maintenance_end", "component_restore"],
+            ["maintenance_start", "maintenance_start", "maintenance_end"],
+            ["generator_start_failure", "maintenance_start", "maintenance_end"],
+            ["generator_running"],
+        ):
+            with self.subTest(kinds=kinds):
+                self.start_generator(*kinds)
+
+    def test_state_of_another_component_does_not_stop_a_generator(self) -> None:
+        snapshot = parse_snapshot(generator_snapshot_data())
+        events = [
+            status_event(0, "component_failure", "source"),
+            status_event(100, "maintenance_start", "bus"),
+            status_event(200, "generator_running", "generator"),
+            status_event(300, "component_failure", "generator"),
+        ]
+        parse_scenario(minimal_scenario_data(events=events), snapshot)
 
 
 if __name__ == "__main__":

@@ -1,17 +1,25 @@
 from __future__ import annotations
 
 import copy
+import itertools
 import unittest
+from collections.abc import Sequence
+from typing import Any
 
-from dc_twin.canonical import sha256_json
+from dc_twin.canonical import load_path_strict, sha256_json
 from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import ContractError, TopologyError
 from dc_twin.validation import parse_scenario, parse_snapshot
 from tests.helpers import (
+    ROOT,
+    active_alarms,
+    generator_snapshot_data,
     minimal_scenario_data,
     minimal_snapshot_data,
     reference_scenario_data,
     reference_snapshot_data,
+    served_at,
+    status_event,
 )
 
 
@@ -324,6 +332,304 @@ class GenericEngineTests(unittest.TestCase):
         simulate(snapshot, scenario)
         self.assertEqual(snapshot_data, original_snapshot)
         self.assertEqual(scenario_data, original_scenario)
+
+
+def _last(kinds: Sequence[str], *of: str) -> str | None:
+    """Return the last of some kinds of event in a sequence, if one is there."""
+    return next((kind for kind in reversed(kinds) if kind in of), None)
+
+
+class OverlappingStatesTests(unittest.TestCase):
+    """A component is out of service while its failure, its maintenance or both hold."""
+
+    STATUS_KINDS = (
+        "component_failure",
+        "component_restore",
+        "maintenance_start",
+        "maintenance_end",
+    )
+
+    def run_events(self, data: dict[str, Any], *events: dict[str, Any]) -> dict[str, Any]:
+        snapshot = parse_snapshot(data)
+        return simulate(snapshot, parse_scenario(minimal_scenario_data(events=[*events]), snapshot))
+
+    def run_bus(self, *kinds: str) -> dict[str, Any]:
+        """Run events on the bus, one each 100 ms."""
+        events = [status_event(100 * step, kind, "bus") for step, kind in enumerate(kinds, 1)]
+        return self.run_events(minimal_snapshot_data(), *events)
+
+    def assert_bus(self, result: dict[str, Any], *steps: tuple[int, list[str]]) -> None:
+        """Check the power served and the alarms of the bus after each event."""
+        served, alarms = served_at(result), active_alarms(result)
+        found = [
+            (served[time_ms], [code for code, component_id in alarms[time_ms] if component_id])
+            for time_ms in range(100, 100 * len(steps) + 1, 100)
+        ]
+        self.assertEqual(found, [*steps])
+
+    def test_end_of_maintenance_leaves_a_component_that_failed_in_it_out_of_service(self) -> None:
+        result = self.run_bus(
+            "maintenance_start", "component_failure", "maintenance_end", "component_restore"
+        )
+        self.assert_bus(
+            result,
+            (0, ["maintenance_active"]),
+            (0, ["component_failed", "maintenance_active"]),
+            (0, ["component_failed"]),
+            (80, []),
+        )
+        self.assertEqual(result["metrics"]["interruption_duration_ms"], 300)
+        self.assertEqual(result["metrics"]["interruption_count"], 1)
+        self.assertEqual(result["metrics"]["unserved_energy_mj"], 24_000)
+
+    def test_end_of_maintenance_leaves_a_component_that_failed_before_it_out_of_service(
+        self,
+    ) -> None:
+        self.assert_bus(
+            self.run_bus(
+                "component_failure", "maintenance_start", "maintenance_end", "component_restore"
+            ),
+            (0, ["component_failed"]),
+            (0, ["component_failed", "maintenance_active"]),
+            (0, ["component_failed"]),
+            (80, []),
+        )
+
+    def test_restore_leaves_a_component_in_its_maintenance(self) -> None:
+        for first, second in (
+            ("maintenance_start", "component_failure"),
+            ("component_failure", "maintenance_start"),
+        ):
+            with self.subTest(first=first):
+                result = self.run_bus(first, second, "component_restore", "maintenance_end")
+                served, alarms = served_at(result), active_alarms(result)
+                self.assertEqual((served[300], served[400]), (0, 80))
+                self.assertIn(("maintenance_active", "bus"), alarms[300])
+                self.assertNotIn(("component_failed", "bus"), alarms[300])
+                self.assertEqual(alarms[400], [])
+
+    def test_each_sequence_of_events_on_a_component_follows_its_reasons(self) -> None:
+        # From each initial status, four events from the start of the run on, repeats included.
+        unexpected = []
+        for initial in ("available", "failed", "maintenance"):
+            data = minimal_snapshot_data()
+            data["components"][1]["initial_status"] = initial
+            for kinds in itertools.product(self.STATUS_KINDS, repeat=4):
+                events = [status_event(100 * step, kind, "bus") for step, kind in enumerate(kinds)]
+                result = self.run_events(data, *events)
+                served, alarms = served_at(result), active_alarms(result)
+                for step in range(4):
+                    done = kinds[: step + 1]
+                    failure = _last(done, "component_failure", "component_restore")
+                    maintenance = _last(done, "maintenance_start", "maintenance_end")
+                    failed = failure == "component_failure" or (
+                        failure is None and initial == "failed"
+                    )
+                    maintained = maintenance == "maintenance_start" or (
+                        maintenance is None and initial == "maintenance"
+                    )
+                    expected = [
+                        alarm
+                        for alarm, holds in (
+                            (("component_failed", "bus"), failure == "component_failure"),
+                            (("load_unserved", None), failed or maintained),
+                            (("maintenance_active", "bus"), maintenance == "maintenance_start"),
+                        )
+                        if holds
+                    ]
+                    given = served[100 * step], alarms[100 * step]
+                    if given != (0 if failed or maintained else 80, expected):
+                        unexpected.append((initial, done, given))
+        self.assertEqual(unexpected[:3], [])
+
+    def test_pinned_overlaps_last_until_both_have_ended(self) -> None:
+        # By hand: one of the two holds from 100 ms to 600 ms, and 80 W * 500 ms = 40,000 mJ.
+        fixtures = ROOT / "tests/fixtures"
+        snapshot = parse_snapshot(load_path_strict(fixtures / "legacy/minimal.snapshot.json"))
+        for name in ("failure-in-maintenance", "maintenance-in-failure"):
+            with self.subTest(scenario=name):
+                scenario = load_path_strict(fixtures / f"overlap/{name}.scenario.json")
+                metrics = simulate(snapshot, parse_scenario(scenario, snapshot))["metrics"]
+                self.assertEqual(metrics["interruption_duration_ms"], 500)
+                self.assertEqual(metrics["interruption_count"], 1)
+                self.assertEqual(metrics["unserved_energy_mj"], 40_000)
+
+    def test_state_hash_tells_a_failure_and_a_maintenance_from_either_alone(self) -> None:
+        def state(*kinds: str) -> str:
+            return str(self.run_bus(*kinds)["transitions"][-1]["after_state_hash"])
+
+        both = state("maintenance_start", "component_failure")
+        self.assertEqual(both, state("component_failure", "maintenance_start"))
+        self.assertNotIn(both, {state("component_failure"), state("maintenance_start")})
+        self.assertEqual(
+            state("maintenance_start", "component_failure", "maintenance_end"),
+            state("component_failure"),
+        )
+
+    def test_events_of_one_time_on_other_components_do_not_end_a_failure(self) -> None:
+        result = self.run_events(
+            minimal_snapshot_data(),
+            status_event(0, "maintenance_start", "bus"),
+            status_event(100, "component_failure", "bus"),
+            status_event(200, "component_failure", "source"),
+            status_event(300, "maintenance_end", "bus"),
+            status_event(300, "component_restore", "source"),
+        )
+        self.assertEqual(set(served_at(result).values()), {0})
+        self.assertEqual(
+            active_alarms(result)[300], [("component_failed", "bus"), ("load_unserved", None)]
+        )
+
+    def test_generator_runs_after_an_outcome_that_follows_its_return(self) -> None:
+        # Neither the end of its maintenance nor its restoration starts the generator again.
+        result = self.run_events(
+            generator_snapshot_data(),
+            status_event(0, "component_failure", "source"),
+            status_event(100, "generator_running", "generator"),
+            status_event(200, "maintenance_start", "generator"),
+            status_event(300, "component_failure", "generator"),
+            status_event(400, "maintenance_end", "generator"),
+            status_event(500, "component_restore", "generator"),
+            status_event(600, "generator_running", "generator"),
+        )
+        served = served_at(result)
+        self.assertEqual([served[time_ms] for time_ms in range(0, 700, 100)], [0, 80, *[0] * 4, 80])
+        alarms = active_alarms(result)
+        self.assertIn(("component_failed", "generator"), alarms[400])
+        self.assertNotIn(("maintenance_active", "generator"), alarms[400])
+        self.assertEqual(alarms[600], [("component_failed", "source")])
+
+    def test_each_sequence_of_events_on_a_generator_is_refused_or_follows_its_reasons(self) -> None:
+        kinds_of_event = (*self.STATUS_KINDS, "generator_running", "generator_start_failure")
+        unexpected = []
+        for initial in ("available", "failed", "maintenance"):
+            snapshot = parse_snapshot(generator_snapshot_data(initial_status=initial))
+            for kinds in itertools.product(kinds_of_event, repeat=3):
+                failure = maintenance = False
+                failed, maintained = initial == "failed", initial == "maintenance"
+                failed_start = running = refused = False
+                for kind in kinds:
+                    if kind == "generator_running":
+                        refused = refused or failed or maintained
+                        running, failed_start = True, False
+                    elif kind == "generator_start_failure":
+                        running, failed_start = False, True
+                    elif kind == "component_failure":
+                        running, failed, failure = False, True, True
+                    elif kind == "component_restore":
+                        failed = failure = failed_start = False
+                    elif kind == "maintenance_start":
+                        running, maintained, maintenance = False, True, True
+                    else:
+                        maintained = maintenance = False
+                events = [
+                    status_event(100 * step, kind, "generator") for step, kind in enumerate(kinds)
+                ]
+                events.append(
+                    status_event(0, "component_failure", "source") | {"id": "source-failure"}
+                )
+                try:
+                    scenario = parse_scenario(minimal_scenario_data(events=events), snapshot)
+                except TopologyError as error:
+                    if not refused or error.code != "scenario.invalid_status_transition":
+                        unexpected.append((initial, kinds, str(error)))
+                    continue
+                result = simulate(snapshot, scenario)
+                given = served_at(result)[200], set(active_alarms(result)[200])
+                expected = {
+                    alarm
+                    for alarm, holds in (
+                        (("component_failed", "source"), True),
+                        (("component_failed", "generator"), failure),
+                        (("generator_start_failed", "generator"), failed_start),
+                        (("load_unserved", None), not running),
+                        (("maintenance_active", "generator"), maintenance),
+                    )
+                    if holds
+                }
+                if refused or given != (80 if running else 0, expected):
+                    unexpected.append((initial, kinds, given))
+        self.assertEqual(unexpected[:3], [])
+
+    def test_failed_start_stays_through_a_maintenance_until_the_generator_runs(self) -> None:
+        result = self.run_events(
+            generator_snapshot_data(),
+            status_event(0, "component_failure", "source"),
+            status_event(100, "generator_start_failure", "generator"),
+            status_event(200, "maintenance_start", "generator"),
+            status_event(300, "maintenance_end", "generator"),
+            status_event(400, "generator_running", "generator"),
+        )
+        states = [item["after_state_hash"] for item in result["transitions"]]
+        self.assertEqual(states[4], states[2])
+        alarms = active_alarms(result)
+        self.assertIn(("generator_start_failed", "generator"), alarms[300])
+        self.assertEqual(alarms[400], [("component_failed", "source")])
+        self.assertEqual(served_at(result)[400], 80)
+
+    def test_restore_ends_a_failed_start(self) -> None:
+        for other in ((), ("component_failure",)):
+            with self.subTest(other=other):
+                kinds = ("generator_start_failure", *other, "component_restore")
+                result = self.run_events(
+                    generator_snapshot_data(),
+                    status_event(0, "component_failure", "source"),
+                    *(
+                        status_event(100 * step, kind, "generator")
+                        for step, kind in enumerate(kinds, 1)
+                    ),
+                )
+                self.assertEqual(
+                    active_alarms(result)[100 * len(kinds)],
+                    [("component_failed", "source"), ("load_unserved", None)],
+                )
+
+    def test_ups_supplies_from_its_battery_again_after_both_have_ended(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1] |= {
+            "kind": "ups",
+            "usable_energy_mj": 80_000,
+            "low_energy_threshold_pct": 50,
+        }
+        result = self.run_events(
+            data,
+            status_event(0, "component_failure", "source"),
+            status_event(100, "maintenance_start", "bus"),
+            status_event(200, "component_failure", "bus"),
+            status_event(300, "maintenance_end", "bus"),
+            status_event(500, "component_restore", "bus"),
+        )
+        served = served_at(result)
+        self.assertEqual([served[time_ms] for time_ms in range(0, 600, 100)], [80, *[0] * 4, 80])
+        energy = {item["end_ms"]: item["battery_energy_mj"]["bus"] for item in result["timeline"]}
+        self.assertEqual((energy[100], energy[500], energy[1_000]), (72_000, 72_000, 32_000))
+        self.assertEqual(result["metrics"]["served_energy_mj"], 48_000)
+
+    def test_transfer_switch_keeps_its_new_input_while_both_hold(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1]["kind"] = "ats"
+        data["components"].append(data["components"][0] | {"id": "reserve", "path": "B"})
+        data["connections"].append(
+            data["connections"][0]
+            | {"id": "reserve-bus", "from_component": "reserve", "initial_closed": False}
+        )
+        result = self.run_events(
+            data,
+            status_event(100, "component_failure", "bus"),
+            status_event(200, "maintenance_start", "bus"),
+            {
+                "id": "transfer",
+                "time_ms": 300,
+                "kind": "atomic_transfer",
+                "open_connection_ids": ["source-bus"],
+                "close_connection_ids": ["reserve-bus"],
+            },
+            status_event(400, "maintenance_end", "bus"),
+            status_event(500, "component_restore", "bus"),
+        )
+        served = served_at(result)
+        self.assertEqual([served[time_ms] for time_ms in range(0, 600, 100)], [80, *[0] * 4, 80])
+        self.assertEqual(result["timeline"][-1]["source_power_w"], {"reserve": 80, "source": 0})
 
 
 if __name__ == "__main__":
