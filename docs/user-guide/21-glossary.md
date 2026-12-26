@@ -20,7 +20,8 @@ zero milliseconds. It is a declaration of state, not a command to equipment.
 as `stored_energy_mj / discharge_w`. You compute it from a segment; no metric
 reports it.
 
-**Availability (component).** One of `available`, `failed`, `maintenance`. The
+**Availability (component).** `available`, `failed` or `maintenance`. The last
+two can hold at once, and the component is available when neither does. The
 solver distinguishes only `available` from the other two. Nothing to do with
 availability as a reliability figure.
 
@@ -113,7 +114,7 @@ for how long.
 
 **Maintenance.** A component availability value. Behaviourally identical to
 `failed` inside the solver; the difference is the alarm code, its `info`
-severity, and the event kinds that set and clear it.
+severity, and the event kinds that begin and end it.
 
 **Millijoule (`mJ`).** The energy unit. `1 kWh = 3,600,000,000 mJ`. Because one
 watt-millisecond is one millijoule, `energy_mj = power_w × duration_ms` is exact

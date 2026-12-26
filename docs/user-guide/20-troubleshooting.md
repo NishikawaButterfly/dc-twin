@@ -162,6 +162,17 @@ peak-shaving run.
 Move the outcome to at least `start_delay_ms` after the qualifying utility
 loss, or reduce the generator's declared delay.
 
+### `scenario.invalid_status_transition`
+
+```json
+{"detail": "Event event-003-generator-a-running starts generator-a while it is out of service: in maintenance since event event-001-generator-a-maintenance-start.", "error_code": "scenario.invalid_status_transition"}
+```
+
+A `generator_running` for a generator that is failed or in maintenance. The
+message names the events that made it so, or `the start of the run` when its
+`initial_status` did. End each of them before the start, with
+`component_restore` or `maintenance_end`.
+
 ### `contract.invalid_field` on `time_ms`
 
 ```json

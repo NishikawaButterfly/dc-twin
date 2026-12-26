@@ -9,11 +9,17 @@ are *not* raised.
 | Code | Severity | Raised when | Cleared by |
 |---|---|---|---|
 | `component_failed` | critical | a `component_failure` event fires | `component_restore` on the same component |
-| `generator_start_failed` | critical | a `generator_start_failure` event fires | `generator_running` on the same generator |
+| `generator_start_failed` | critical | a `generator_start_failure` event fires | `generator_running` or `component_restore` on the same generator |
 | `maintenance_active` | info | a `maintenance_start` event fires | `maintenance_end` on the same component |
 | `ups_low_energy` | warning | a discharging UPS crosses its threshold | never |
 | `ups_energy_depleted` | critical | a discharging UPS reaches zero | never |
 | `load_unserved` | critical | total unserved power is positive in the first solved state, or later goes from zero to positive | when total unserved returns to zero |
+
+Each of the first three ends with the state that its event began. When a failure
+and a maintenance of one component overlap, each has its own alarm, and each
+alarm ends with its own event, as
+[chapter 7](07-events.md#a-component-that-is-failed-and-in-maintenance)
+describes. A state that comes from `initial_status` has no alarm.
 
 That is the complete set. There is no over-capacity alarm, no
 approaching-rating alarm, no redundancy-lost alarm, no transfer alarm, and no

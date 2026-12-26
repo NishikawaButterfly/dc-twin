@@ -10,10 +10,10 @@ deterministic, and the specific behaviour of maintenance windows.
 | Kind | Target | Required extra field | Effect |
 |---|---|---|---|
 | `component_failure` | any component | `"status": "failed"` | Component leaves the graph; `critical` alarm |
-| `component_restore` | any component | `"status": "available"` | Component returns; clears its failure alarm |
+| `component_restore` | any component | `"status": "available"` | The failure ends; clears `component_failed` and `generator_start_failed` |
 | `maintenance_start` | any component | `"status": "maintenance"` | Component leaves the graph; `info` alarm |
-| `maintenance_end` | any component | `"status": "available"` | Component returns; clears its maintenance alarm |
-| `generator_running` | a generator | `"status": "available"` | Generator becomes an eligible source |
+| `maintenance_end` | any component | `"status": "available"` | The maintenance ends; clears `maintenance_active` |
+| `generator_running` | a generator | `"status": "available"` | Generator becomes an eligible source; clears `generator_start_failed` |
 | `generator_start_failure` | a generator | `"status": "failed"` | Generator fails; `critical` alarm |
 | `atomic_transfer` | connections | `open_connection_ids`, `close_connection_ids` | Connections change position as one transition |
 | `load_step` | a load | `demand_w` | Load demand changes |
@@ -78,7 +78,7 @@ not shed a load for you. Every response is an input you decided on, which means
 every "the system recovered in 15 seconds" result is a restatement of a
 15-second delay you typed.
 
-## Generators, and the two rules that constrain them
+## Generators, and the three rules that constrain them
 
 A generator is inert until a `generator_running` event fires. Setting
 `initial_status: "available"` does not energise it; an available standby
@@ -111,6 +111,22 @@ utility loss. The delay is a floor, not a schedule: nothing fires
 automatically at `t + start_delay_ms`. If you never write the outcome event,
 the generator never starts and the scenario simply runs without it.
 
+The third rule is that a generator that is failed or in maintenance does not
+start:
+
+```json
+{"detail": "Event event-003-generator-a-running starts generator-a while it is out of service: in maintenance since event event-001-generator-a-maintenance-start.", "error_code": "scenario.invalid_status_transition"}
+```
+
+The message names the start and each event that keeps the generator out of
+service. Write the `component_restore` or the `maintenance_end` before the
+start. The same holds for a generator whose `initial_status` is `failed` or
+`maintenance`. A `generator_start_failure` alone does not count: a later
+`generator_running` is the next attempt, and it clears `generator_start_failed`.
+
+A generator that fails or enters maintenance stops. Its return makes it
+available to be started, and it takes another `generator_running` to run it.
+
 Note what `start_delay_ms` is not. It is not a modelled cranking sequence, not
 a load-acceptance ramp, and not a block-loading limit. A generator that reaches
 `generator_running` is instantly a full-rating source. There is no step-load
@@ -118,8 +134,8 @@ behaviour, no frequency excursion, no time to accept load.
 
 ## Maintenance windows
 
-`maintenance_start` and `maintenance_end` set and clear the `maintenance`
-availability state. Inside the capacity solver, `maintenance` and `failed` are
+`maintenance_start` and `maintenance_end` begin and end the maintenance of a
+component. Inside the capacity solver, `maintenance` and `failed` are
 identical: the component is excluded from the available network, carries no
 flow, and cannot be traversed.
 
@@ -140,11 +156,40 @@ into maintenance during a run removes it from redundancy evidence for the whole
 window. There is no notion of "concurrently maintainable" here — the model has
 one way to take a component out and one consequence for doing so.
 
-**Ending maintenance does not restore service by itself.** It restores the
-*component*. Whether the load is served again depends on whether a closed,
+**Ending maintenance does not restore service by itself.** It returns the
+*component*, unless that component has also failed. Whether the load is served again depends on whether a closed,
 available path now reaches it. Which brings us to the interesting case.
 
-## A maintenance window that overlaps a failure
+## A component that is failed and in maintenance
+
+A component is in service while it is neither failed nor in maintenance. The two
+are kept apart: `component_restore` ends the failure, `maintenance_end` ends the
+maintenance, and neither ends the other. So the order in which they begin does
+not matter, and the component returns when the last one ends.
+
+For example, a board that feeds an 80 W load fails during its maintenance, and
+is restored after it:
+
+| Time | Event on the board | Its active alarms after the event | Served |
+|---:|---|---|---:|
+| 100 ms | `maintenance_start` | `maintenance_active` | 0 W |
+| 200 ms | `component_failure` | `component_failed`, `maintenance_active` | 0 W |
+| 300 ms | `maintenance_end` | `component_failed` | 0 W |
+| 600 ms | `component_restore` | none | 80 W |
+
+Three more details follow from the rule:
+
+- Events are not counted. After two `component_failure` events, one
+  `component_restore` ends the failure.
+- `component_restore` for a component that has not failed, and `maintenance_end`
+  for one that is not in maintenance, change nothing.
+- `initial_status` counts too. A component that begins in `maintenance` returns
+  at its `maintenance_end`. It has no alarm for it, because no event raised one.
+
+With the 1.0.0 engine, the last event decided alone, and a `maintenance_end` put
+a failed component back in service.
+
+## A maintenance window that overlaps the failure of another component
 
 This is the scenario worth constructing deliberately, because it is where the
 model earns its keep. Take `guide-2n` from chapter 3 and write:

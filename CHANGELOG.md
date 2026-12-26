@@ -17,19 +17,20 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Changed
 
-- The engine version is `2.0.0-dev.1`. The allocation change below, and the alarm at `0 ms` under Fixed, changed results for the same inputs and left it at 1.0.0. Since the computation hash covers the engine version, every computation hash and run ID is new. A replay of a stored result of the 1.0.0 engine reports `matches: false`, whether or not anything else in it differs.
+- The engine version is `2.0.0-dev.2`. The allocation change below, and the alarm at `0 ms` under Fixed, changed results for the same inputs and left it at 1.0.0. `2.0.0-dev.1` stands for both, and `2.0.0-dev.2` adds the correction of overlapping states (#135) under Fixed. Since the computation hash covers the engine version, every computation hash and run ID is new. A replay of a stored result of the 1.0.0 engine reports `matches: false`, whether or not anything else in it differs.
 - `scripts/check_contracts.py` validates each snapshot, scenario and result file in `docs/`, `examples/` and `tests/`, and the result it computes for each reference scenario, against the JSON Schemas in `contracts/`. Before, it read the schemas only to check that each one was JSON and declared draft 2020-12. It needs `jsonschema`, which the `test` extra now installs.
 - The capacity allocation now treats sources as two classes and solves each interval in two stages: every load from the live sources (available utilities and running generators) first, then, only for demand still short, the same loads with the battery edges added. A UPS therefore never discharges while a live source can reach the load, and supplies exactly the demand no live source can reach. Both stages remain deterministic, so results stay reproducible. Every eligible source is now reported in `source_power_w`, including at `0 W` and including in intervals with zero demand.
 - The wheel and sdist metadata declare the license as the SPDX expression `MIT` (`License-Expression`, PEP 639) instead of the full text of `LICENSE` in the deprecated `License` field, and drop the deprecated `License :: OSI Approved :: MIT License` classifier. `LICENSE` is still listed as `License-File` and ships in both archives.
 
 ### Changed results
 
-These runs of the repository give other content than with the 0.2.0 release. Their metrics are the same.
+These runs of the repository give other content than with the 0.2.0 release. Their metrics are the same, except in the last row.
 
 | Scenario | What moved | Why |
 |---|---|---|
 | `feed-loss-2n`, `feed-loss-2n-at-60001` and `feed-loss-2n-res2000` in `docs/user-guide/fixtures/`, `feed-loss` in `tests/fixtures/legacy/` | Timeline, transitions, alarms, telemetry | The allocation serves the loads from the live utility, and the UPS stays full |
 | `priority` and `strand` in `docs/user-guide/fixtures/` | Transitions, alarms | The scenario begins under-served, and `load_unserved` is raised at `0 ms` |
+| `failure-in-maintenance` and `maintenance-in-failure` in `tests/fixtures/overlap/`, new in this version | Metrics, timeline, transitions, telemetry, explanations | The bus returns at 600 ms, when both its failure and its maintenance have ended, and not at 300 ms. The interruption lasts 500 ms instead of 200 ms |
 
 The other 11 runs give the same content as with the 0.2.0 release, and one stops with the same error. The five reference scenarios are among the 11. Their computation hashes moved with the engine version only:
 
@@ -43,6 +44,8 @@ The other 11 runs give the same content as with the 0.2.0 release, and one stops
 
 ### Fixed
 
+- A component that is failed and in maintenance returns to service when both have ended, in either order (#135). Before, each event replaced the one status of the component: a `maintenance_end` put a failed component back in service, a `component_restore` put one back during its maintenance, and the alarm of the other state stayed active. `component_restore` now also clears `generator_start_failed`.
+- Validation refuses a `generator_running` for a generator that is failed by a `component_failure` or in maintenance, with `scenario.invalid_status_transition`, and names the events (#135). Before, the event put the generator in service. The same holds for a generator whose `initial_status` is `failed` or `maintenance`.
 - Most of the hashes that the user guide quoted for its own topologies, scenarios and runs did not come from what its text says, among them the one that chapter 3 printed for `guide-2n`. Those inputs are written again from the text, and the guide quotes their hashes. The results that it prints are the same.
 - A scenario whose first solved state is already under-served now raises `load_unserved` at `0 ms` against the `system.initialized` transition, with the same code and severity as a later raise, and clears normally when service returns. Such runs previously reported an empty alarm list for the whole horizon. No bundled reference scenario begins under-served, so the content of their results is unchanged.
 - A battery is no longer drained in preference to a live utility feed that could reach the load. The previous single-pass allocation pooled both source classes and took the shortest augmenting path, so on a healthy 2N topology the loss of feed A discharged UPS A to empty while utility B delivered 0 W. The content of all five bundled reference results is the same; the worked examples in `docs/user-guide/` that demonstrated the defect were re-baselined.

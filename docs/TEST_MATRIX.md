@@ -14,11 +14,12 @@ Normative values are integer watts, millijoules, milliseconds, and parts per mil
 | Snapshot contract | Unit and schema tests | Every component subtype; required fields; unknown fields; invalid IDs; wrong units/version/classification; bounds and uniqueness |
 | Scenario contract | Unit and schema tests | Every event kind; status-kind agreement; atomic open/close; load step; horizon and resolution bounds; unknown fields |
 | Topology | Unit tests | Broken references; self-edge; directed cycle; nonterminal load; initially paralleled ATS/STS; invalid redundancy member |
-| Event semantics | Unit tests | Stable priority; ID tie-break; contradictory same-target event; unknown target; wrong target kind; transfer overlap; load above rating |
+| Event semantics | Unit tests | Stable priority; ID tie-break; contradictory same-target event; unknown target; wrong target kind; transfer overlap; load above rating; start of a generator that is failed or in maintenance |
 | Capacity allocator | Unit tests | Node and edge limits; multiple sources; bottleneck; unreachable load; stable adjacency/source order; priority and service-order allocation; live sources before stored energy, including a feed loss with a battery closer to the load |
 | UPS model | Unit tests | Pass-through; battery source eligibility; exact debit; low threshold; exact depletion split; no negative energy; no modeled recharge |
 | Timeline | Unit tests | Half-open contiguous segments; event and resolution boundaries; causal IDs; state hashes; conservation invariants |
-| Alarms | Unit tests | Raise and clear per code; deduplicated re-raise; service alarm at time zero for a run that begins under-served, and its later clear |
+| Component state | Unit tests | Failure and maintenance of one component in both orders, with repeated events, from each initial status and from 0 ms; return when both have ended; a generator, a UPS and a transfer switch among them |
+| Alarms | Unit tests | Raise and clear per code; no active alarm for a state that a component has left; deduplicated re-raise; service alarm at time zero for a run that begins under-served, and its later clear |
 | Metrics | Unit tests | Exact demanded/served/unserved energy; round-half-up ratio; zero-demand ratio; interruption duration/count; extrema; worst redundancy state; stranded capacity |
 | Determinism | Unit tests | Input key reordering; repeated run; replay; stable hash; run ID excluded; meaningful input or engine-version change detected |
 | Reference fixtures | Acceptance tests | Healthy, generator success, and every composite value in `REFERENCE_SCENARIO.md` |
