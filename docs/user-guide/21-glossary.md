@@ -77,8 +77,9 @@ generators) and stored (qualifying battery UPS units). Each interval is
 allocated from the live class first and from the stored class only for what is
 left short, so a battery never carries load a live source could reach.
 
-**Engine version.** Reported by `/health/live` and in every result. Hashes are
-only comparable within one version. The runs in this guide are `1.0.0`.
+**Engine version.** Reported by `dc-twin --version`, by `/health/live` and in
+every result. Hashes are only comparable within one version. The runs in this
+guide are from engine version `1.0.0`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is

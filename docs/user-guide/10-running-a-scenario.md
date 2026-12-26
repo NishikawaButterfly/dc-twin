@@ -27,6 +27,16 @@ python -m venv .venv
 Confirm the engine version before comparing anything to this guide:
 
 ```powershell
+dc-twin --version
+```
+
+```text
+dc-twin 0.3.0.dev0 (engine 1.0.0)
+```
+
+Then validate a bundled design:
+
+```powershell
 dc-twin validate-design examples/synthetic/reference-2n.snapshot.json
 ```
 
@@ -39,7 +49,8 @@ dc-twin validate-design examples/synthetic/reference-2n.snapshot.json
 Six subcommands: `validate-design`, `validate-scenario`, `run`, `replay`,
 `compare`, `serve`. Every one writes a single line of JSON to stdout on
 success, a single line of JSON to stderr on failure, and communicates outcome
-through the exit code.
+through the exit code. `dc-twin --version`, which takes no subcommand, prints
+the package and engine versions as a line of text.
 
 ### Exit codes
 

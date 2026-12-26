@@ -78,13 +78,13 @@ Deleting a Compose volume is destructive and outside the normal stop procedure. 
 
 ## Migration policy
 
-Apply `alembic upgrade head` before a new application version begins serving. Back up the database and review the migration before production rollout. Version 0.1.0 does not promise automated downgrade safety; rollback should restore a tested backup and the matching application image rather than assuming a reverse migration is lossless.
+Apply `alembic upgrade head` before a new application version begins serving. Back up the database and review the migration before production rollout. dc-twin does not promise automated downgrade safety; rollback should restore a tested backup and the matching application image rather than assuming a reverse migration is lossless.
 
 The API does not create schema objects opportunistically during requests. A persistent deployment that has not applied migrations should remain not ready.
 
 ## Persistence and retention
 
-The PostgreSQL adapter stores content-addressed snapshot, scenario, and simulation-result rows. Existing result content is not updated by a repeated identical run. Version 0.1.0 performs no automatic deletion from PostgreSQL.
+The PostgreSQL adapter stores content-addressed snapshot, scenario, and simulation-result rows. Existing result content is not updated by a repeated identical run. dc-twin performs no automatic deletion from PostgreSQL.
 
 An operator must define retention according to the deployment's purpose, data classification, legal obligations, backup policy, and storage budget. A future deletion workflow must account for snapshot/scenario references, simulation rows, backups, replicas, and audit evidence. Do not manually delete individual rows without a reviewed referential-integrity and recovery plan.
 
