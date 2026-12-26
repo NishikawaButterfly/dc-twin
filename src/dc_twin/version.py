@@ -6,4 +6,4 @@ so a new engine version changes every computation hash.
 """
 
 __version__ = "0.3.0.dev0"
-ENGINE_VERSION = "2.0.0-dev.2"
+ENGINE_VERSION = "2.0.0-dev.3"

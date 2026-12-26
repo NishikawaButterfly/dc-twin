@@ -34,6 +34,18 @@ class CliTests(unittest.TestCase):
                 comparison = json.loads(output.getvalue())
                 self.assertEqual(comparison.get("stored_split_not_unique"), sides)
 
+    def test_compare_reads_a_result_whose_explanations_are_not_an_object(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "result.json"
+            for explanations in (5, "text", ["stored_split_not_unique"], None):
+                path.write_text(json.dumps({"metrics": {}, "explanations": explanations}))
+                with (
+                    self.subTest(explanations=explanations),
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    self.assertEqual(main(["compare", str(path), str(path)]), 0)
+                self.assertNotIn("stored_split_not_unique", json.loads(output.getvalue()))
+
     def test_validate_run_replay_compare_and_overwrite_guard(self) -> None:
         design = EXAMPLES / "reference-2n.snapshot.json"
         scenario = EXAMPLES / "scenarios" / "healthy.scenario.json"

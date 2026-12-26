@@ -7,7 +7,7 @@ from typing import Any
 
 from dc_twin import capacity
 from dc_twin.canonical import load_path_strict
-from dc_twin.capacity import _edmonds_karp, initial_state, solve_capacity
+from dc_twin.capacity import initial_state, solve_capacity
 from dc_twin.errors import InvariantError
 from dc_twin.models import Availability
 from dc_twin.validation import parse_snapshot
@@ -102,20 +102,30 @@ class CapacityAllocationTests(unittest.TestCase):
         self.assertEqual(summary.redundancy_state, "no_demand")
 
     def test_integral_max_flow_uses_residual_edges(self) -> None:
-        capacities = {
-            ("s", "a"): 3,
-            ("s", "b"): 2,
-            ("a", "b"): 2,
-            ("a", "t"): 2,
-            ("b", "t"): 3,
+        network = capacity._Network(self.snapshot, initial_state(self.snapshot))
+        network.edges_of = [[] for _ in range(4)]
+        network.sink_edges = []
+        source, sink = network.SOURCE, network.SINK
+        edges = {
+            pair: network.add_edge(*pair, watts)
+            for pair, watts in {
+                (source, 2): 3,
+                (source, 3): 2,
+                (2, 3): 2,
+                (2, sink): 2,
+                (3, sink): 3,
+            }.items()
         }
-        value, flows = _edmonds_karp(capacities, "s", "t")
-        self.assertEqual(value, 5)
-        self.assertEqual(flows[("s", "a")] + flows[("s", "b")], 5)
+        self.assertEqual(network.augment(), 5)
+        self.assertEqual(
+            {pair: network.residual_w[edge ^ 1] for pair, edge in edges.items()},
+            {(source, 2): 3, (source, 3): 2, (2, 3): 1, (2, sink): 2, (3, sink): 3},
+        )
 
     def test_negative_capacity_is_rejected_as_an_invariant_violation(self) -> None:
+        network = capacity._Network(self.snapshot, initial_state(self.snapshot))
         with self.assertRaisesRegex(InvariantError, "negative"):
-            _edmonds_karp({("s", "t"): -1}, "s", "t")
+            network.add_edge(network.SOURCE, network.SINK, -1)
 
     def test_unavailable_load_is_never_served(self) -> None:
         snapshot = parse_snapshot(minimal_snapshot_data())
@@ -246,6 +256,19 @@ class LexicographicAllocationTests(unittest.TestCase):
             discharging += expected.stored_w > 0
         self.assertEqual(len(wrong), 0, wrong[:2])
         self.assertGreater(discharging, 30)
+
+    def test_ups_units_supply_in_the_order_of_their_ids(self) -> None:
+        rng = seeded(20261110)
+        wrong = []
+        for number in range(200):
+            data = random_network(rng)
+            data = renamed(data, shuffled_names(rng, data))
+            expected = expected_power(data).stored_power_w
+            summary = solve(data)
+            power = {name: summary.source_power_w[name] for name in summary.battery_source_ids}
+            if power != expected:
+                wrong.append((number, power, expected))
+        self.assertEqual(len(wrong), 0, wrong[:2])
 
     def test_the_reported_flows_balance_at_each_component(self) -> None:
         rng = seeded(20261109)

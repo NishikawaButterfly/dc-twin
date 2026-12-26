@@ -146,7 +146,7 @@ def _result(value: Any, label: str) -> dict[str, Any]:
 
 def _compare(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
     metric_keys = sorted(set(left["metrics"]) | set(right["metrics"]))
-    return {
+    comparison = {
         "left_run_id": left.get("run_id"),
         "right_run_id": right.get("run_id"),
         "same_computation": left.get("computation_hash") == right.get("computation_hash"),
@@ -156,6 +156,14 @@ def _compare(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
             if left["metrics"].get(key) != right["metrics"].get(key)
         },
     }
+    # The IDs of the UPS units can be the reason for a difference then.
+    sides = [
+        side
+        for side, result in (("left", left), ("right", right))
+        if isinstance(explanations := result.get("explanations"), dict)
+        and "stored_split_not_unique" in explanations
+    ]
+    return comparison | ({"stored_split_not_unique": sides} if sides else {})
 
 
 def _atomic_write_json(path: Path, value: Any, *, force: bool) -> None:

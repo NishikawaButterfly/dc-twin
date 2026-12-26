@@ -331,6 +331,7 @@ class ExpectedPower:
     load_service_w: dict[str, int]
     live_w: int
     stored_w: int
+    stored_power_w: dict[str, int]
     stored_ranges_w: dict[str, tuple[int, int]]
 
 
@@ -386,6 +387,13 @@ def expected_power(data: dict[str, Any]) -> ExpectedPower:
         service[load["id"]] = served - total
         total = served
     live_w = flow(live, service)
+    # The UPS units go by ID, and each supplies what the ones before it left.
+    power = {}
+    supply = live_w
+    for name in sorted(stored):
+        with_it = flow(live | {other for other in stored if other <= name}, service)
+        power[name] = with_it - supply
+        supply = with_it
     ranges = {
         name: (
             total - flow((live | stored) - {name}, service),
@@ -397,6 +405,7 @@ def expected_power(data: dict[str, Any]) -> ExpectedPower:
         load_service_w=service,
         live_w=live_w,
         stored_w=total - live_w,
+        stored_power_w=power,
         stored_ranges_w={name: (low, high) for name, (low, high) in ranges.items() if low < high},
     )
 

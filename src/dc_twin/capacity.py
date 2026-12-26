@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 from collections import defaultdict, deque
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from dc_twin.errors import InvariantError
 from dc_twin.models import Availability, ComponentKind, RuntimeState, Snapshot
-
-type Node = str
-type Edge = tuple[Node, Node]
 
 _TWO_N_PATH_COUNT = 2
 
@@ -28,6 +27,7 @@ class CapacityFlowSummary:
     component_flow_w: dict[str, int]
     source_power_w: dict[str, int]
     battery_source_ids: tuple[str, ...]
+    stored_split_unique: bool
 
 
 def initial_state(snapshot: Snapshot) -> RuntimeState:
@@ -56,27 +56,19 @@ def initial_state(snapshot: Snapshot) -> RuntimeState:
 
 
 def solve_capacity(snapshot: Snapshot, state: RuntimeState) -> CapacityFlowSummary:
-    """Allocate loads by explicit priority using stable integral max-flow calls."""
+    """Serve the loads in allocation order, and draw on stored energy for the rest alone.
 
-    non_battery_sources = _non_battery_sources(snapshot, state)
-    upstream_energized = _reachable_components(snapshot, state, non_battery_sources)
-    battery_sources = tuple(
-        sorted(
-            component.id
-            for component in snapshot.components
-            if component.kind is ComponentKind.UPS
-            and state.in_service(component.id)
-            and state.battery_energy_mj[component.id] > 0
-            and component.id not in upstream_energized
-        )
-    )
-    sources = tuple(sorted((*non_battery_sources, *battery_sources)))
-    allocation = _allocate(snapshot, state, non_battery_sources, battery_sources=battery_sources)
+    adr/0004-lexicographic-allocation.md has the objective, and why this reaches it.
+    """
+
+    live_sources, battery_sources = _eligible_sources(snapshot, state)
+    components = snapshot.component_by_id
+    allocation = _allocate(snapshot, state, live_sources, battery_sources)
     demand_w = sum(state.demand_w.values())
     served_w = sum(allocation.load_service_w.values())
     unserved_w = demand_w - served_w
     available_source_capacity_w = sum(
-        snapshot.component_by_id[source_id].capacity_w for source_id in sources
+        components[source_id].capacity_w for source_id in (*live_sources, *battery_sources)
     )
     used_source_capacity_w = sum(allocation.source_power_w.values())
     stranded_capacity_w = (
@@ -87,7 +79,7 @@ def solve_capacity(snapshot: Snapshot, state: RuntimeState) -> CapacityFlowSumma
     redundancy_state = _redundancy_state(
         snapshot,
         state,
-        non_battery_sources=non_battery_sources,
+        non_battery_sources=live_sources,
         battery_sources=battery_sources,
         demand_w=demand_w,
         served_w=served_w,
@@ -103,9 +95,34 @@ def solve_capacity(snapshot: Snapshot, state: RuntimeState) -> CapacityFlowSumma
         component_flow_w=dict(sorted(allocation.component_flow_w.items())),
         source_power_w=dict(sorted(allocation.source_power_w.items())),
         battery_source_ids=battery_sources,
+        stored_split_unique=allocation.stored_split_unique,
     )
-    _assert_capacity_invariants(snapshot, state, summary)
+    _assert_capacity_invariants(snapshot, state, summary, live_power_w=allocation.live_power_w)
     return summary
+
+
+def stored_split_ranges(snapshot: Snapshot, state: RuntimeState) -> dict[str, tuple[int, int]]:
+    """Give the least and the most power of each UPS whose share of the stored supply can vary.
+
+    No load receives less at either end, and the live sources supply as much. The least is what
+    the other UPS units cannot supply together, and the most is what the UPS can supply alone.
+    """
+
+    live_sources, battery_sources = _eligible_sources(snapshot, state)
+    served = _served_power(snapshot, state, (*live_sources, *battery_sources))
+    live = _Network(snapshot, state)
+    for load_id, power_w in served.items():
+        live.add_sink(load_id, power_w)
+    live.supply_from(live_sources)
+    every = live.copy()
+    every.supply_from(battery_sources)
+    ranges = {}
+    for ups_id in battery_sources:
+        least = every.copy().least_from(ups_id)
+        most = live.copy().supply_from([ups_id])
+        if least < most:
+            ranges[ups_id] = (least, most)
+    return ranges
 
 
 @dataclass(slots=True)
@@ -114,190 +131,238 @@ class _Allocation:
     connection_flow_w: dict[str, int]
     component_flow_w: dict[str, int]
     source_power_w: dict[str, int]
+    live_power_w: int
+    stored_split_unique: bool
 
 
 def _allocate(
     snapshot: Snapshot,
     state: RuntimeState,
-    live_sources: tuple[str, ...],
-    *,
-    battery_sources: tuple[str, ...] = (),
+    live_sources: Sequence[str],
+    battery_sources: Sequence[str] = (),
 ) -> _Allocation:
-    """Allocate every load from live sources first, then from stored energy only.
+    """Find what each load receives, and then a routing that spares the stored energy.
 
-    Stage one offers the live non-battery sources to every load in
-    ``(priority, service_order, component_id)`` order. Stage two runs only when an
-    eligible battery source exists, and reconsiders the same loads in the same order,
-    on the same network with the battery edges added, against the capacity stage one
-    left. Because no battery edge exists during stage one, no stored watt is
-    dispatched while a live source can still reach any load at all.
+    The first pass uses every source, and settles the power of each load. The second pass fixes
+    those powers and routes them anew: as much as possible from the live sources, and the rest
+    from the UPS units in the order of their IDs.
 
-    Every eligible source is reported, so a source that was offered and delivered
-    nothing appears with a value of zero rather than disappearing from the result.
+    Every eligible source and every connection that can carry power is reported, at 0 W too.
     """
 
-    used_component: dict[str, int] = defaultdict(int)
-    used_connection: dict[str, int] = defaultdict(int)
-    used_source: dict[str, int] = defaultdict(
-        int, dict.fromkeys((*live_sources, *battery_sources), 0)
+    served = _served_power(snapshot, state, (*live_sources, *battery_sources))
+    network = _Network(snapshot, state)
+    for load_id, power_w in served.items():
+        network.add_sink(load_id, power_w)
+    live_power_w = network.supply_from(live_sources)
+    for ups_id in battery_sources:
+        network.supply_from([ups_id])
+    if network.delivered_w() != sum(served.values()):
+        raise InvariantError("engine.served_power", "The routing does not deliver what is served.")
+    return _Allocation(
+        load_service_w=dict.fromkeys(state.demand_w, 0) | served,
+        connection_flow_w=network.flows(network.connection_edges),
+        component_flow_w=network.flows(network.component_edges),
+        source_power_w=network.flows(network.source_edges),
+        live_power_w=live_power_w,
+        stored_split_unique=network.split_is_unique(battery_sources),
     )
+
+
+def _served_power(
+    snapshot: Snapshot, state: RuntimeState, sources: Sequence[str]
+) -> dict[str, int]:
+    """Serve the loads one after the other, each as far as the earlier ones leave room for.
+
+    Before a load gets its edge to the sink, no path to the sink is left. So each path found
+    after that ends with this edge. It can route the earlier loads anew, and it cannot take
+    power from them.
+    """
+
     loads = sorted(
         (component for component in snapshot.components if component.kind is ComponentKind.LOAD),
         key=lambda item: (item.priority or 0, item.service_order or 0, item.id),
     )
-    load_service: dict[str, int] = {load.id: 0 for load in loads}
-    stages = [live_sources]
-    if battery_sources:
-        stages.append(tuple(sorted((*live_sources, *battery_sources))))
-    for stage_sources in stages:
-        if not stage_sources:
-            continue
-        for load in loads:
-            remaining_demand = state.demand_w[load.id] - load_service[load.id]
-            if remaining_demand <= 0 or not state.in_service(load.id):
-                continue
-            capacities, tags = _build_network(
-                snapshot,
-                state,
-                stage_sources,
-                load.id,
-                remaining_demand,
-                used_component=used_component,
-                used_connection=used_connection,
-                used_source=used_source,
+    network = _Network(snapshot, state)
+    for source_id in sorted(sources):
+        network.add_source(source_id)
+    served = {}
+    for load in loads:
+        if state.in_service(load.id):
+            network.add_sink(load.id, state.demand_w[load.id])
+            served[load.id] = network.augment()
+    return served
+
+
+class _Network:
+    """The residual network of the components and connections that can carry power.
+
+    Each component in service is a pair of nodes with its rating between them. The edges are in
+    lists. Edge number e ^ 1 is the reverse of edge number e, and its residual capacity is the
+    flow of e. The nodes and edges are added in the order of the IDs, so that the same names
+    give the same paths.
+    """
+
+    SOURCE = 0
+    SINK = 1
+
+    def __init__(self, snapshot: Snapshot, state: RuntimeState) -> None:
+        in_service = sorted(
+            (component for component in snapshot.components if state.in_service(component.id)),
+            key=lambda item: item.id,
+        )
+        self.input_node = {
+            component.id: 2 * number for number, component in enumerate(in_service, start=1)
+        }
+        self.capacity_w = {component.id: component.capacity_w for component in in_service}
+        self.target: list[int] = []
+        self.residual_w: list[int] = []
+        self.edges_of: list[list[int]] = [[] for _ in range(2 * len(in_service) + 2)]
+        self.source_edges: dict[str, int] = {}
+        self.sink_edges: list[int] = []
+        self.connection_edges = {
+            connection.id: self.add_edge(
+                self.input_node[connection.from_component] + 1,
+                self.input_node[connection.to_component],
+                connection.capacity_w,
             )
-            flow_value, edge_flow = _edmonds_karp(capacities, "@source", "@sink")
-            load_service[load.id] += flow_value
-            for edge, (category, identifier) in tags.items():
-                value = edge_flow.get(edge, 0)
-                if category == "component":
-                    used_component[identifier] += value
-                elif category == "connection":
-                    used_connection[identifier] += value
-                elif category == "source":
-                    used_source[identifier] += value
-    return _Allocation(
-        load_service_w=load_service,
-        connection_flow_w=dict(used_connection),
-        component_flow_w=dict(used_component),
-        source_power_w=dict(used_source),
-    )
+            for connection in sorted(snapshot.connections, key=lambda item: item.id)
+            if state.connection_closed[connection.id]
+            and connection.from_component in self.input_node
+            and connection.to_component in self.input_node
+        }
+        self.component_edges = {
+            component_id: self.add_edge(node, node + 1, self.capacity_w[component_id])
+            for component_id, node in self.input_node.items()
+        }
 
+    def copy(self) -> _Network:
+        """Copy what the flow changes, and share the rest."""
 
-def _build_network(
-    snapshot: Snapshot,
-    state: RuntimeState,
-    sources: tuple[str, ...],
-    load_id: str,
-    demand_w: int,
-    *,
-    used_component: dict[str, int],
-    used_connection: dict[str, int],
-    used_source: dict[str, int],
-) -> tuple[dict[Edge, int], dict[Edge, tuple[str, str]]]:
-    capacities: dict[Edge, int] = {}
-    tags: dict[Edge, tuple[str, str]] = {}
-    for component in sorted(snapshot.components, key=lambda item: item.id):
-        if not state.in_service(component.id):
-            continue
-        remaining = component.capacity_w - used_component[component.id]
-        if remaining <= 0:
-            continue
-        edge = (f"in:{component.id}", f"out:{component.id}")
-        capacities[edge] = remaining
-        tags[edge] = ("component", component.id)
-    for connection in sorted(snapshot.connections, key=lambda item: item.id):
-        if not state.connection_closed[connection.id]:
-            continue
-        if not state.in_service(connection.from_component):
-            continue
-        if not state.in_service(connection.to_component):
-            continue
-        remaining = connection.capacity_w - used_connection[connection.id]
-        if remaining <= 0:
-            continue
-        connection_node = f"connection:{connection.id}"
-        first = (f"out:{connection.from_component}", connection_node)
-        second = (connection_node, f"in:{connection.to_component}")
-        capacities[first] = remaining
-        capacities[second] = remaining
-        tags[first] = ("connection", connection.id)
-    for source_id in sources:
-        component = snapshot.component_by_id[source_id]
-        remaining = component.capacity_w - used_source[source_id]
-        if remaining <= 0 or not state.in_service(source_id):
-            continue
-        edge = ("@source", f"in:{source_id}")
-        capacities[edge] = remaining
-        tags[edge] = ("source", source_id)
-    capacities[(f"out:{load_id}", "@sink")] = demand_w
-    return capacities, tags
+        twin = copy.copy(self)
+        twin.target = self.target.copy()
+        twin.residual_w = self.residual_w.copy()
+        twin.edges_of = [edges.copy() for edges in self.edges_of]
+        twin.source_edges = self.source_edges.copy()
+        return twin
 
-
-def _edmonds_karp(
-    capacities: dict[Edge, int], source: Node, sink: Node
-) -> tuple[int, dict[Edge, int]]:
-    """Return deterministic integral max flow and original-edge flows."""
-
-    residual: dict[Node, dict[Node, int]] = defaultdict(dict)
-    adjacency: dict[Node, set[Node]] = defaultdict(set)
-    for (left, right), capacity in sorted(capacities.items()):
-        if capacity < 0:
+    def add_edge(self, left: int, right: int, capacity_w: int) -> int:
+        if capacity_w < 0:
             raise InvariantError("engine.negative_capacity", "A residual capacity became negative.")
-        residual[left][right] = residual[left].get(right, 0) + capacity
-        residual[right].setdefault(left, 0)
-        adjacency[left].add(right)
-        adjacency[right].add(left)
-    total = 0
-    while True:
-        parent = _breadth_first_parents(residual, adjacency, source, sink)
-        if sink not in parent:
-            break
-        increment: int | None = None
-        cursor = sink
-        while cursor != source:
-            previous = parent[cursor]
-            if previous is None:
-                raise InvariantError("engine.flow_path", "Broken augmenting path.")
-            edge_capacity = residual[previous][cursor]
-            increment = edge_capacity if increment is None else min(increment, edge_capacity)
-            cursor = previous
-        if increment is None or increment <= 0:
-            raise InvariantError("engine.flow_increment", "Non-positive augmenting flow.")
-        cursor = sink
-        while cursor != source:
-            previous = parent[cursor]
-            if previous is None:
-                raise InvariantError("engine.flow_path", "Broken augmenting path.")
-            residual[previous][cursor] -= increment
-            residual[cursor][previous] = residual[cursor].get(previous, 0) + increment
-            cursor = previous
-        total += increment
-    edge_flow = {
-        edge: capacity - residual[edge[0]].get(edge[1], 0) for edge, capacity in capacities.items()
-    }
-    return total, edge_flow
+        edge = len(self.target)
+        self.target += (right, left)
+        self.residual_w += (capacity_w, 0)
+        self.edges_of[left].append(edge)
+        self.edges_of[right].append(edge + 1)
+        return edge
+
+    def add_source(self, source_id: str) -> None:
+        self.source_edges[source_id] = self.add_edge(
+            self.SOURCE, self.input_node[source_id], self.capacity_w[source_id]
+        )
+
+    def add_sink(self, load_id: str, power_w: int) -> None:
+        self.sink_edges.append(self.add_edge(self.input_node[load_id] + 1, self.SINK, power_w))
+
+    def supply_from(self, sources: Iterable[str]) -> int:
+        """Add sources, and give the power by which the flow grows."""
+
+        for source_id in sources:
+            self.add_source(source_id)
+        return self.augment()
+
+    def least_from(self, source_id: str) -> int:
+        """Let the other sources take over what they can from one source, and give the rest."""
+
+        edge = self.source_edges[source_id]
+        power_w = self.residual_w[edge ^ 1]
+        self.residual_w[edge] = 0
+        self.add_edge(self.input_node[source_id], self.SINK, power_w)
+        return power_w - self.augment()
+
+    def augment(self) -> int:
+        """Raise the flow to its maximum along shortest paths, and give the increase."""
+
+        total = 0
+        while path := self._shortest_path():
+            increment = min(self.residual_w[edge] for edge in path)
+            for edge in path:
+                self.residual_w[edge] -= increment
+                self.residual_w[edge ^ 1] += increment
+            total += increment
+        return total
+
+    def _shortest_path(self) -> list[int]:
+        reached_by = self._search(self.SOURCE, until=self.SINK)
+        if self.SINK not in reached_by:
+            return []
+        path = []
+        node = self.SINK
+        while node != self.SOURCE:
+            path.append(reached_by[node])
+            node = self.target[path[-1] ^ 1]
+        return path
+
+    def _search(self, start: int, *, until: int | None = None) -> dict[int, int]:
+        """Search breadth first without a way through the source, and give the edge to each node."""
+
+        reached_by = {self.SOURCE: -1, start: -1}
+        queue = deque([start])
+        while queue:
+            for edge in self.edges_of[queue.popleft()]:
+                node = self.target[edge]
+                if self.residual_w[edge] and node not in reached_by:
+                    reached_by[node] = edge
+                    if node == until:
+                        return reached_by
+                    queue.append(node)
+        return reached_by
+
+    def split_is_unique(self, battery_sources: Sequence[str]) -> bool:
+        """Say whether no UPS can take over power that another supplies.
+
+        One can when it has capacity left and the residual network leads from it to one that
+        supplies power. The way must not pass the source: that would change the live supply.
+        """
+
+        supplying = {
+            self.input_node[ups_id]
+            for ups_id in battery_sources
+            if self.residual_w[self.source_edges[ups_id] ^ 1]
+        }
+        for ups_id in battery_sources:
+            node = self.input_node[ups_id]
+            if self.residual_w[self.source_edges[ups_id]] and supplying - {node}:
+                reached = self._search(node)
+                if any(other in reached for other in supplying - {node}):
+                    return False
+        return True
+
+    def delivered_w(self) -> int:
+        return sum(self.residual_w[edge ^ 1] for edge in self.sink_edges)
+
+    def flows(self, edges: Mapping[str, int]) -> dict[str, int]:
+        return {name: self.residual_w[edge ^ 1] for name, edge in edges.items()}
 
 
-def _breadth_first_parents(
-    residual: dict[Node, dict[Node, int]],
-    adjacency: dict[Node, set[Node]],
-    source: Node,
-    sink: Node,
-) -> dict[Node, Node | None]:
-    """Find one shortest augmenting path in deterministic neighbor order."""
+def _eligible_sources(
+    snapshot: Snapshot, state: RuntimeState
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Give the live sources, and the UPS units with energy that no live source reaches."""
 
-    parent: dict[Node, Node | None] = {source: None}
-    queue: deque[Node] = deque([source])
-    while queue and sink not in parent:
-        left = queue.popleft()
-        for right in sorted(adjacency[left]):
-            if right not in parent and residual[left].get(right, 0) > 0:
-                parent[right] = left
-                queue.append(right)
-                if right == sink:
-                    break
-    return parent
+    live_sources = _non_battery_sources(snapshot, state)
+    energized = _reachable_components(snapshot, state, live_sources)
+    battery_sources = tuple(
+        sorted(
+            component.id
+            for component in snapshot.components
+            if component.kind is ComponentKind.UPS
+            and state.in_service(component.id)
+            and state.battery_energy_mj[component.id] > 0
+            and component.id not in energized
+        )
+    )
+    return live_sources, battery_sources
 
 
 def _non_battery_sources(snapshot: Snapshot, state: RuntimeState) -> tuple[str, ...]:
@@ -354,20 +419,16 @@ def _redundancy_state(
         return "no_path"
     if served_w < demand_w:
         return "partial_service"
+    components = snapshot.component_by_id
     qualifying_paths = {
-        snapshot.component_by_id[source_id].path
+        components[source_id].path
         for source_id in non_battery_sources
-        if _source_path_can_serve_total(snapshot, state, source_id, demand_w)
-        and snapshot.component_by_id[source_id].path in {"A", "B"}
+        if components[source_id].path in {"A", "B"}
+        and _source_path_can_serve_total(snapshot, state, source_id, demand_w)
     }
-    active_paths = {
-        snapshot.component_by_id[source_id].path
-        for source_id in non_battery_sources
-        if snapshot.component_by_id[source_id].path in qualifying_paths
-    }
-    if len(active_paths) >= _TWO_N_PATH_COUNT:
+    if len(qualifying_paths) >= _TWO_N_PATH_COUNT:
         return "two_n"
-    if len(active_paths) == 1:
+    if len(qualifying_paths) == 1:
         return "single_path"
     return "battery_backed" if battery_sources else "supported"
 
@@ -379,9 +440,9 @@ def _source_path_can_serve_total(
 
     if demand_w == 0:
         return True
-    source_path = snapshot.component_by_id[source_id].path
-    candidate = state.clone()
     components = snapshot.component_by_id
+    source_path = components[source_id].path
+    candidate = state.clone()
     for connection in snapshot.connections:
         if (
             components[connection.to_component].kind is ComponentKind.LOAD
@@ -390,40 +451,49 @@ def _source_path_can_serve_total(
             and state.in_service(connection.to_component)
         ):
             candidate.connection_closed[connection.id] = True
-    allocation = _allocate(snapshot, candidate, (source_id,))
-    return sum(allocation.load_service_w.values()) == demand_w
+    network = _Network(snapshot, candidate)
+    for load_id, power_w in candidate.demand_w.items():
+        if candidate.in_service(load_id):
+            network.add_sink(load_id, power_w)
+    return network.supply_from([source_id]) == demand_w
 
 
 def _assert_capacity_invariants(
-    snapshot: Snapshot, state: RuntimeState, summary: CapacityFlowSummary
+    snapshot: Snapshot, state: RuntimeState, summary: CapacityFlowSummary, *, live_power_w: int
 ) -> None:
+    components = snapshot.component_by_id
+    connections = snapshot.connection_by_id
     if summary.demand_w != summary.served_w + summary.unserved_w:
         raise InvariantError(
             "engine.power_balance", "Demand does not equal served plus unserved power."
+        )
+    stored_w = sum(summary.source_power_w[ups_id] for ups_id in summary.battery_source_ids)
+    if (
+        sum(summary.source_power_w.values()) != summary.served_w
+        or stored_w != summary.served_w - live_power_w
+    ):
+        raise InvariantError(
+            "engine.source_balance", "The sources do not supply what the loads receive."
         )
     for load_id, served_w in summary.load_service_w.items():
         if not 0 <= served_w <= state.demand_w[load_id]:
             raise InvariantError("engine.load_service", f"Invalid served power for {load_id}.")
     for connection_id, flow_w in summary.connection_flow_w.items():
-        if not 0 <= flow_w <= snapshot.connection_by_id[connection_id].capacity_w:
+        if not 0 <= flow_w <= connections[connection_id].capacity_w:
             raise InvariantError("engine.connection_rating", f"Rating exceeded on {connection_id}.")
         if not state.connection_closed[connection_id] and flow_w:
             raise InvariantError(
                 "engine.open_connection_flow", f"Open connection {connection_id} carries flow."
             )
     for component_id, flow_w in summary.component_flow_w.items():
-        if not 0 <= flow_w <= snapshot.component_by_id[component_id].capacity_w:
+        if not 0 <= flow_w <= components[component_id].capacity_w:
             raise InvariantError("engine.component_rating", f"Rating exceeded on {component_id}.")
         if not state.in_service(component_id) and flow_w:
             raise InvariantError(
                 "engine.unavailable_component_flow", f"Unavailable {component_id} carries flow."
             )
     for ups_id in summary.battery_source_ids:
-        if (
-            not 0
-            < state.battery_energy_mj[ups_id]
-            <= (snapshot.component_by_id[ups_id].usable_energy_mj or 0)
-        ):
+        if not 0 < state.battery_energy_mj[ups_id] <= (components[ups_id].usable_energy_mj or 0):
             raise InvariantError(
                 "engine.battery_bounds", f"Battery energy outside bounds for {ups_id}."
             )
