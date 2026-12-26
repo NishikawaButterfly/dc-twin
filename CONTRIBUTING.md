@@ -29,6 +29,7 @@ ruff format --check --diff .
 ruff check .
 mypy src
 python scripts/check_contracts.py
+python scripts/check_docs.py
 pytest --cov=dc_twin --cov-branch --cov-report=term-missing
 python -m build
 twine check dist\*
@@ -67,7 +68,7 @@ So the first entry after a release needs a new `.dev` version. Until then, a cha
 
 After changing the package version, regenerate the OpenAPI contract, which states it, and install the package again, which `uv run` and `uv sync` do by themselves. The check says when either is missing, and names each line of a document where it finds the former version. The new contract also needs its SHA-256 in `contracts/FROZEN.json`, and a test fails until it is there.
 
-A new engine version also changes every computation hash and every run ID. The check does not read those, or images. So besides changing the lines that it names, repeat the runs that the documents quote, and renew the screenshot in `README.md`, `assets/screenshots/web-explorer.png`, which shows the engine version.
+A new engine version also changes every computation hash and every run ID. The check does not read those, or images. So besides changing the lines that it names, run `python scripts/rebase_doc_hashes.py`, as [described below](#hashes-links-and-paths-in-the-documents), and renew the screenshot in `README.md`, `assets/screenshots/web-explorer.png`, which shows the engine version.
 
 In `README.md` and `docs/`, the check goes by the words right before a version number of three parts or more, such as 0.2.0:
 
@@ -79,6 +80,20 @@ The check does not see a version that is stated in another way. For an earlier v
 ## Determinism and test evidence
 
 Every behavioral change should include a test that proves the intended result and a failure-path test where applicable. Reference-scenario metrics must also be checked against the hand calculations in [Reference Scenario](docs/REFERENCE_SCENARIO.md). Replaying identical canonical inputs with the same engine version must produce the same computation hash.
+
+## Hashes, links and paths in the documents
+
+`python scripts/check_docs.py` repeats the runs listed in `docs/user-guide/fixtures/manifest.json`. It fails when a Markdown document quotes a hash or a run ID, whole or cut short with an ellipsis, that none of them gives. To quote another run, add its snapshot and its scenario to the manifest, without hashes, and run `python scripts/rebase_doc_hashes.py`, which writes them there.
+
+Each state of a run has a hash too, and the manifest has those that the documents quote. To quote another one, add its name to the `hashes` of its run with an empty value, such as `"timeline.0.state_hash": ""`, and run the same command. The report of the check has the name.
+
+When a fixture or the engine changes on purpose, the same command writes the new hashes into the manifest, and into the documents in place of the old ones. It does not change the figures that a document quotes with a hash, so read those again.
+
+The tests compare the topologies, scenarios, components, connections, redundancy groups and events that the user guide prints as JSON with the files that hold them, so change both. `tests/test_docs.py` lists the files of each chapter, and the objects that are in no file. What a chapter says of an input in words or in a table is not compared.
+
+A hash that no run gives, such as a made-up one in an example or one of an earlier engine in `CHANGELOG.md`, needs a reason in `docs/hash-allowlist.json`, under the document that quotes it. A hash with a reason stays as it is when the runs change.
+
+The check also fails when a relative link leads to no file, directory or heading, and when a path starts at a drive or at a home directory. In a quoted output, write an ellipsis for the first directories, as in `...\results\n.json`.
 
 ## Pull requests
 

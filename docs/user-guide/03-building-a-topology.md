@@ -5,8 +5,9 @@ redundant pair. The two snapshots differ only by the addition of a second path,
 and in chapter 5 the same failure is injected into both to show what the
 redundancy buys.
 
-The snapshots here are complete and runnable. Copy them into files, validate
-them, and keep them: chapters 5, 7, 11, 12, 14 and 15 all run against them.
+The snapshots here are complete and runnable. Copy them into files, or take the
+files from [`fixtures/`](fixtures/), validate them, and keep them: chapters 5,
+7, 11, 12, 14 and 15 all run against them.
 
 ## The document envelope
 
@@ -157,9 +158,10 @@ the reported state disagree.
 ## Stage two: the redundant pair
 
 Now add a second complete path and give the load a second cord. The A side is
-unchanged, character for character. The additions are five components
-(`utility-b`, `switchgear-b`, `ups-b`, `pdu-b`) and four connections, of which
-the last is the second cord:
+unchanged, character for character. The additions are four components
+(`utility-b`, `switchgear-b`, `ups-b`, `pdu-b`) at the end of `components`, and
+four connections at the end of `connections`, of which the last is the second
+cord:
 
 ```json
     { "id": "utility-b", "label": "Synthetic utility B", "kind": "utility",
@@ -186,14 +188,31 @@ the last is the second cord:
 
 Change `snapshot_id` to `guide-2n`, set the redundancy group to
 `{"id": "source-2n", "mode": "TWO_N", "members": ["utility-a", "utility-b"]}`,
-and validate:
+and replace the free text, which still describes a single feed:
+
+```json
+  "provenance": {
+    "title": "Guide worked example: redundant pair",
+    "created_by": "NishikawaButterfly",
+    "method": "Fictional topology written for the analysis guide; no operational, customer, or site data was used."
+  },
+  "assumptions": [
+    "The model allocates lossless active-power capacity only.",
+    "Two 1.2 MW feeds supply one 1 MW dual-cord load.",
+    "Each UPS holds 30 kWh of modeled usable energy and does not recharge."
+  ]
+```
+
+All of this is in the hash, and so is the order of an array: the same four
+components placed before the load would make an equivalent topology with another
+hash. Validate the result:
 
 ```powershell
 dc-twin validate-design guide-2n.snapshot.json
 ```
 
 ```json
-{"hash": "c6c6f02446315f5a99e46df429d6a9575784f0bfb72a0878a862551a0f97b98b", "snapshot_id": "guide-2n", "valid": true}
+{"hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3", "snapshot_id": "guide-2n", "valid": true}
 ```
 
 ### What the second cord means, and does not

@@ -23,6 +23,10 @@ MINIMUM_CONTRACT_FILES = 3
 DOCUMENT_DIRECTORIES = ("docs", "examples", "tests")
 NOT_DOCUMENTS = frozenset(
     {
+        # The reasons for the hashes that no run gives, which scripts/check_docs.py reads.
+        "docs/hash-allowlist.json",
+        # The runs that the documents quote, with their hashes.
+        "docs/user-guide/fixtures/manifest.json",
         # The hand-calculated values that scripts/check_reference_results.py reads.
         "examples/synthetic/expected/reference-metrics.json",
         # The command that wrote each legacy result, and the SHA-256 of the result.

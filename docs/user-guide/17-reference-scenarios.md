@@ -209,7 +209,7 @@ python scripts/check_reference_results.py
 ```
 
 ```text
-Validated 3 contracts, 22 committed documents, and the results of 5 reference scenarios.
+Validated 3 contracts, 34 committed documents, and the results of 5 reference scenarios.
 ```
 
 followed by the full metric dump for all five scenarios. The first command

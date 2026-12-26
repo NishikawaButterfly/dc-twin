@@ -1,0 +1,52 @@
+{
+  "schema_id": "dc-twin.electrical-design-snapshot",
+  "schema_version": "1.0.0",
+  "snapshot_id": "guide-strand",
+  "design_revision": "1.0.0",
+  "data_classification": "synthetic",
+  "provenance": {
+    "title": "Guide worked example: stranded capacity",
+    "created_by": "NishikawaButterfly",
+    "method": "Fictional topology written for the analysis guide; no operational, customer, or site data was used."
+  },
+  "units": { "power": "W", "energy": "mJ", "time": "ms" },
+  "assumptions": [
+    "The model allocates lossless active-power capacity only.",
+    "PDU A is rated below the load it serves.",
+    "The cord from PDU B is a reserve that stays open until an event closes it."
+  ],
+  "components": [
+    { "id": "utility-a", "label": "Synthetic utility A", "kind": "utility",
+      "path": "A", "capacity_w": 1200000, "initial_status": "available" },
+    { "id": "switchgear-a", "label": "Synthetic switchgear A", "kind": "switchgear",
+      "path": "A", "capacity_w": 1200000, "initial_status": "available" },
+    { "id": "pdu-a", "label": "Synthetic PDU A", "kind": "pdu",
+      "path": "A", "capacity_w": 600000, "initial_status": "available" },
+    { "id": "utility-b", "label": "Synthetic utility B", "kind": "utility",
+      "path": "B", "capacity_w": 1200000, "initial_status": "available" },
+    { "id": "switchgear-b", "label": "Synthetic switchgear B", "kind": "switchgear",
+      "path": "B", "capacity_w": 1200000, "initial_status": "available" },
+    { "id": "pdu-b", "label": "Synthetic PDU B", "kind": "pdu",
+      "path": "B", "capacity_w": 1200000, "initial_status": "available" },
+    { "id": "it-load-1", "label": "Synthetic IT load 1", "kind": "load",
+      "path": "shared", "capacity_w": 1000000, "initial_status": "available",
+      "demand_w": 1000000, "priority": 1, "service_order": 1 }
+  ],
+  "connections": [
+    { "id": "utility-a-to-switchgear-a", "from_component": "utility-a",
+      "to_component": "switchgear-a", "capacity_w": 1200000, "initial_closed": true },
+    { "id": "switchgear-a-to-pdu-a", "from_component": "switchgear-a",
+      "to_component": "pdu-a", "capacity_w": 1200000, "initial_closed": true },
+    { "id": "pdu-a-to-load-1", "from_component": "pdu-a",
+      "to_component": "it-load-1", "capacity_w": 1000000, "initial_closed": true },
+    { "id": "utility-b-to-switchgear-b", "from_component": "utility-b",
+      "to_component": "switchgear-b", "capacity_w": 1200000, "initial_closed": true },
+    { "id": "switchgear-b-to-pdu-b", "from_component": "switchgear-b",
+      "to_component": "pdu-b", "capacity_w": 1200000, "initial_closed": true },
+    { "id": "pdu-b-to-load-1", "from_component": "pdu-b",
+      "to_component": "it-load-1", "capacity_w": 1000000, "initial_closed": false }
+  ],
+  "redundancy_groups": [
+    { "id": "source-pair", "mode": "TWO_N", "members": ["utility-a", "utility-b"] }
+  ]
+}

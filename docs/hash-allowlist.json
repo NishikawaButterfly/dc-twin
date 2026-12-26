@@ -1,0 +1,7 @@
+{
+  "docs/API.md": {
+    "run-0123456789abcdef": "The run ID of a made-up run, in the example of a replay.",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": "The computation hash of the same made-up run.",
+    "run-0000000000000000": "The ID of a run that does not exist, in the example of an error."
+  }
+}

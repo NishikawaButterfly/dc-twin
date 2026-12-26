@@ -1,0 +1,19 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "GUIDE-PARALLEL",
+  "label": "Generator A input closed without opening the utility A input",
+  "snapshot_id": "reference-2n",
+  "horizon_ms": 600000,
+  "resolution_ms": 1000,
+  "data_classification": "synthetic",
+  "events": [
+    { "id": "event-001-utility-a-failure", "time_ms": 60000,
+      "kind": "component_failure", "component_id": "utility-a", "status": "failed" },
+    { "id": "event-002-generator-a-running", "time_ms": 75000,
+      "kind": "generator_running", "component_id": "generator-a", "status": "available" },
+    { "id": "event-003-close-generator-input", "time_ms": 90000,
+      "kind": "atomic_transfer", "open_connection_ids": [],
+      "close_connection_ids": ["generator-a-to-ats-a"] }
+  ]
+}

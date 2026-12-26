@@ -32,8 +32,8 @@ dc-twin validate-scenario guide-2n.snapshot.json feed-loss-2n.scenario.json
 ```
 
 ```json
-{"hash": "c6c6f02446315f5a99e46df429d6a9575784f0bfb72a0878a862551a0f97b98b", "snapshot_id": "guide-2n", "valid": true}
-{"hash": "032b0185ca17a4ea1641e625a1a47459d4006a6f1d6769fec5bb06f333290175", "scenario_id": "GUIDE-2N-FEED-LOSS", "valid": true}
+{"hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3", "snapshot_id": "guide-2n", "valid": true}
+{"hash": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "scenario_id": "GUIDE-2N-FEED-LOSS", "valid": true}
 ```
 
 ## The guarantee
@@ -54,7 +54,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-72e2cb542c7489b9", "right_run_id": "run-72e2cb542c7489b9", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-ed5f2c609a37ce57", "right_run_id": "run-ed5f2c609a37ce57", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -67,13 +67,13 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "72e2cb542c7489b99f40fac14d0d43f777719798d084dcd3783cf2094f2b5bbb", "expected_computation_hash": "72e2cb542c7489b99f40fac14d0d43f777719798d084dcd3783cf2094f2b5bbb", "matches": true, "replay_run_id": "run-72e2cb542c7489b9"}
+{"actual_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": true, "replay_run_id": "run-ed5f2c609a37ce57"}
 ```
 
 Exit code 0. A mismatch exits 5 and reports both hashes:
 
 ```json
-{"actual_computation_hash": "3bb8a47aa442f0e04834cd32a59ce70d8a0c6f4e91584656a93d68794956f2b5", "expected_computation_hash": "72e2cb542c7489b99f40fac14d0d43f777719798d084dcd3783cf2094f2b5bbb", "matches": false, "replay_run_id": "run-3bb8a47aa442f0e0"}
+{"actual_computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "expected_computation_hash": "ed5f2c609a37ce5754181bfc703f0560ee95fd0560a8223c058374d8de9c194d", "matches": false, "replay_run_id": "run-9cfc024f9da97c3f"}
 ```
 
 A `matches: false` is never coerced to success. It is evidence of semantic
@@ -90,17 +90,20 @@ The bundled fixtures verify identically across interfaces. Running
 ## Proving the hash moves
 
 Two experiments, both on the chapter 3 redundant pair, both changing exactly
-one integer.
+one integer. The changed scenarios are
+[`feed-loss-2n-at-60001.scenario.json`](fixtures/feed-loss-2n-at-60001.scenario.json)
+and
+[`feed-loss-2n-res2000.scenario.json`](fixtures/feed-loss-2n-res2000.scenario.json).
 
 ### Experiment one: change the failure time by 1 ms
 
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "3bb8a47aa442f0e04834cd32a59ce70d8a0c6f4e91584656a93d68794956f2b5", "run_id": "run-3bb8a47aa442f0e0"}
+{"computation_hash": "9cfc024f9da97c3f056d76ad036141fa52f62086b545d7e34a7affc817b8e32a", "run_id": "run-9cfc024f9da97c3f"}
 ```
 
-Base hash `72e2cb54…`, new hash `3bb8a47a…`. One millisecond, an entirely
+Base hash `ed5f2c60…`, new hash `9cfc024f…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -109,7 +112,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "8080c8c42df260ffc375238d4aeadb349ef8c2fb494ac69604822c5c5bd73398", "run_id": "run-8080c8c42df260ff"}
+{"computation_hash": "e1667ac21b6176340f0ec8a8373cfb84d3cb4c63114ac23e3532acca4bad9091", "run_id": "run-e1667ac21b617634"}
 ```
 
 Now compare:
@@ -119,7 +122,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-72e2cb542c7489b9", "metric_differences": {}, "right_run_id": "run-8080c8c42df260ff", "same_computation": false}
+{"left_run_id": "run-ed5f2c609a37ce57", "metric_differences": {}, "right_run_id": "run-e1667ac21b617634", "same_computation": false}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -200,9 +203,9 @@ When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
 engine 1.0.0
-snapshot_hash    c6c6f02446315f5a99e46df429d6a9575784f0bfb72a0878a862551a0f97b98b
+snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash 5ae8c11939145806c5d794ebb6777c734e0d0448c9155305aef8b1a8d4700a39
+computation_hash c0d829b021fc64cec9d4e96f5f2a6848502cf06273943690de7bfc7e7b1d257d
 ```
 
 With those, anyone holding the same two input files can reproduce your result

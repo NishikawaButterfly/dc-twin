@@ -13,6 +13,14 @@ Every number, alarm string, error message and hash quoted in this guide was
 produced by running the software described here. Where a figure comes from a
 hand calculation rather than an execution, the text says so.
 
+The topologies and scenarios that the commands name without a directory are in
+[`fixtures/`](fixtures/), except the ones that validation rejects. The commands
+are written for the root of the repository with the fixtures copied into it;
+without the copy, put `docs/user-guide/fixtures/` before their names.
+[`manifest.json`](fixtures/manifest.json) lists the runs whose hashes the guide
+quotes. CI repeats all of them, and fails when a hash quoted here is not one of
+theirs.
+
 ## Chapters
 
 | # | Chapter | What it covers |

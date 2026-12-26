@@ -68,6 +68,8 @@ Horizon 600,000 ms, resolution 1,000 ms.
 }
 ```
 
+The two scenario files are in [`fixtures/`](fixtures/), next to the snapshots.
+
 ### On the single feed
 
 ```powershell
@@ -131,7 +133,7 @@ dc-twin compare results/n.json results/2n.json
 ```
 
 ```json
-{"left_run_id": "run-97219503d3fb95ea", "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}, "right_run_id": "run-72e2cb542c7489b9", "same_computation": false}
+{"left_run_id": "run-44d5d3dee27f34b7", "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}, "right_run_id": "run-ed5f2c609a37ce57", "same_computation": false}
 ```
 
 ## Two ways the state misleads

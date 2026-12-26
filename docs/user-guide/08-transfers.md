@@ -75,6 +75,8 @@ input**:
   "close_connection_ids": ["generator-a-to-ats-a"] }
 ```
 
+The scenario is in
+[`fixtures/parallel.scenario.json`](fixtures/parallel.scenario.json).
 Validation passes:
 
 ```powershell
@@ -82,7 +84,7 @@ dc-twin validate-scenario examples/synthetic/reference-2n.snapshot.json parallel
 ```
 
 ```json
-{"hash": "784d78756746c14eeac272a19fff9b002cbe2d7fb92256d6fe6e8d65593c9dd2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
+{"hash": "abac7aac081d3d3cdf3648887138ff5060da19a652bccf9cd623c29b77374bc2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
 ```
 
 The run does not:

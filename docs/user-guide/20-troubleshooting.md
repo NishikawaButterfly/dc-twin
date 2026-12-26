@@ -211,7 +211,7 @@ dc-twin validate-scenario examples/synthetic/reference-2n.snapshot.json parallel
 ```
 
 ```json
-{"hash": "784d78756746c14eeac272a19fff9b002cbe2d7fb92256d6fe6e8d65593c9dd2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
+{"hash": "abac7aac081d3d3cdf3648887138ff5060da19a652bccf9cd623c29b77374bc2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
 ```
 
 ```powershell
@@ -233,7 +233,7 @@ mid-simulation.
 ### `output.exists`
 
 ```json
-{"detail": "Refusing to overwrite C:\\...\\results\\composite.json; pass --force explicitly.", "error_code": "output.exists"}
+{"detail": "Refusing to overwrite ...\\results\\composite.json; pass --force explicitly.", "error_code": "output.exists"}
 ```
 
 Deliberate. Pass `--force` when you mean to replace a result.

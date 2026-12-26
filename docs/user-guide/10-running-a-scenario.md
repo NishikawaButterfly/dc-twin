@@ -79,7 +79,7 @@ dc-twin replay guide-2n.snapshot.json maint-overlap.scenario.json results/maint.
 `run` requires `--output` and refuses to overwrite:
 
 ```json
-{"detail": "Refusing to overwrite C:\\...\\results\\maint.json; pass --force explicitly.", "error_code": "output.exists"}
+{"detail": "Refusing to overwrite ...\\results\\maint.json; pass --force explicitly.", "error_code": "output.exists"}
 ```
 
 Pass `--force` when you mean it. The write is atomic — the engine writes to a
@@ -89,7 +89,7 @@ place — so an interrupted run never leaves a half-written result.
 The success line carries the three things you will want:
 
 ```json
-{"computation_hash": "5ae8c11939145806c5d794ebb6777c734e0d0448c9155305aef8b1a8d4700a39", "output": "C:\\...\\results\\maint.json", "run_id": "run-5ae8c11939145806"}
+{"computation_hash": "c0d829b021fc64cec9d4e96f5f2a6848502cf06273943690de7bfc7e7b1d257d", "output": "...\\results\\maint.json", "run_id": "run-c0d829b021fc64ce"}
 ```
 
 The `run_id` is content-addressed: `run-` plus the first 16 hex characters of
