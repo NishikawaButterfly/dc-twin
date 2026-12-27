@@ -233,7 +233,7 @@
             <div class="panel-heading">
               <div>
                 <p class="section-kicker">Modeled capacity paths</p>
-                <h2 id="topology-title">Topology at selected time</h2>
+                <h2 id="topology-title">Paths A and B at selected time</h2>
               </div>
               <span id="topology-status" class="state-badge state-unknown">— Unknown</span>
             </div>
@@ -251,7 +251,13 @@
               </svg>
             </div>
             <p class="panel-note">
-              The diagram reports modeled logical state and active-power capacity. It does not
+              This drawing has one fixed layout: two paths and one box for all loads. It is not
+              drawn from the design of the result. A source counts for path A or B when
+              <code>a</code> or <code>b</code> is one of the parts of its ID between hyphens, as in
+              <code>utility-a</code>. A bus that both paths share and a third source do not appear.
+            </p>
+            <p class="panel-note">
+              The drawing reports modeled logical state and active-power capacity. It does not
               establish voltage, fault current, selectivity, or physical switching safety.
             </p>
           </section>

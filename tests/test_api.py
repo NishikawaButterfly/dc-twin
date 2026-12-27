@@ -138,6 +138,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Electrical Simulator", response.text)
 
+    def test_page_says_that_its_drawing_is_not_the_design(self) -> None:
+        # The page has one fixed drawing. Until it draws the design, it says so.
+        page = " ".join(self.client.get("/").text.split())
+        self.assertIn("It is not drawn from the design of the result.", page)
+        self.assertNotIn("Topology at selected time", page)
+
     def test_static_assets_carry_executable_media_types(self) -> None:
         # Every response is nosniff, so a text/plain guess (seen on Windows,
         # where mimetypes reads the registry) makes the browser refuse app.js.
