@@ -1297,6 +1297,30 @@ class ResultV2Tests(unittest.TestCase):
         self.assertEqual(results.computation_hash(written), written["computation_hash"])
         self.assertTrue(results.verify_integrity(written))
 
+    def test_input_hashes_are_read_where_each_version_keeps_them(self) -> None:
+        results = importlib.import_module("dc_twin.results")
+
+        example = self.example()
+        inputs = example["inputs"]
+        in_version_2 = (inputs["snapshot"]["hash"], inputs["scenario"]["hash"])
+        self.assertNotIn("snapshot_hash", example)
+        self.assertEqual(results.input_hashes(example), in_version_2)
+        # Fields with the version 1 names do not stand in for the ones under inputs.
+        misplaced = {**example, "snapshot_hash": "0" * 64, "scenario_hash": "1" * 64}
+        self.assertEqual(results.input_hashes(misplaced), in_version_2)
+
+        written = minimal_result()
+        in_version_1 = (written["snapshot_hash"], written["scenario_hash"])
+        self.assertEqual(written["schema_version"], "1.0.0")
+        self.assertNotEqual(written["snapshot_hash"], written["scenario_hash"])
+        self.assertEqual(results.input_hashes(written), in_version_1)
+        self.assertEqual(results.input_hashes({**written, "inputs": inputs}), in_version_1)
+
+        for version in ("3.0.0", "2.0", None, 2):
+            with self.assertRaises(ContractError, msg=version) as raised:
+                results.input_hashes({**example, "schema_version": version})
+            self.assertEqual(raised.exception.code, "result.unknown_version")
+
     def test_a_value_that_is_not_a_json_object_is_not_verified(self) -> None:
         results = importlib.import_module("dc_twin.results")
         example = read_json(RESULT_V2_EXAMPLE)
