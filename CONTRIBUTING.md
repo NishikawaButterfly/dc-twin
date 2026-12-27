@@ -11,7 +11,7 @@ Thank you for improving the Data Center Electrical Digital Twin. Contributions s
 
 ## Local workflow
 
-This project requires Python 3.12 or 3.13. Create an isolated environment, then install the project using the dependency groups declared in `pyproject.toml`.
+This project requires Python 3.12 or newer. CI runs the tests on 3.12, 3.13 and 3.14. Create an isolated environment, then install the project using the dependency groups declared in `pyproject.toml`.
 
 ```powershell
 python -m venv .venv
