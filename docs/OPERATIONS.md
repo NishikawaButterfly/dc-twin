@@ -82,6 +82,16 @@ Apply `alembic upgrade head` before a new application version begins serving. Ba
 
 The API does not create schema objects opportunistically during requests. A persistent deployment that has not applied migrations should remain not ready.
 
+### Revision `20261227_0002`
+
+Back up the database first, and then run `alembic upgrade head`.
+
+The revision adds the column `simulation_runs.result_schema_version`. It records the `schema_version` of the result in the row, and the rows that exist get `1.0.0`. The revision also widens `simulation_runs.engine_version` from 16 to 64 characters, the width that the result schemas allow.
+
+An application version from before this revision does not fill the new column, so it cannot save a run after the upgrade. Start the new application version when the upgrade has finished.
+
+`alembic downgrade 20260801_0001` reverses both changes. It stops with an error, and changes nothing, while a row holds an engine version of more than 16 characters or a result that is not version `1.0.0`. The error says which of the two it found. The earlier revision cannot keep such a row, so going back with one means restoring the backup.
+
 ## Persistence and retention
 
 The PostgreSQL adapter stores content-addressed snapshot, scenario, and simulation-result rows. Existing result content is not updated by a repeated identical run, and a different computation with the same run ID is refused with `storage.run_id_collision`. dc-twin performs no automatic deletion from PostgreSQL.
