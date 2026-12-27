@@ -641,6 +641,202 @@ class OverlappingStatesTests(unittest.TestCase):
         self.assertEqual(result["timeline"][-1]["source_power_w"], {"reserve": 80, "source": 0})
 
 
+_BATTERY = {"kind": "ups", "usable_energy_mj": 8_000, "low_energy_threshold_pct": 50}
+
+
+def _transfer(event_id: str, time_ms: int, opened: Sequence[str], closed: Sequence[str]) -> Any:
+    return {
+        "id": event_id,
+        "time_ms": time_ms,
+        "kind": "atomic_transfer",
+        "open_connection_ids": [*opened],
+        "close_connection_ids": [*closed],
+    }
+
+
+class InstantTests(unittest.TestCase):
+    """Service is judged once at each time, after all that happens at that time."""
+
+    def run_events(self, data: dict[str, Any], *events: dict[str, Any]) -> dict[str, Any]:
+        snapshot = parse_snapshot(data)
+        return simulate(snapshot, parse_scenario(minimal_scenario_data(events=[*events]), snapshot))
+
+    def happened(self, result: dict[str, Any], time_ms: int) -> tuple[list[str], list[str]]:
+        """Give the kinds of the transitions of one time, and the codes of the alarms raised."""
+        return (
+            [item["event_kind"] for item in result["transitions"] if item["time_ms"] == time_ms],
+            [alarm["code"] for alarm in result["alarms"] if alarm["time_ms"] == time_ms],
+        )
+
+    def test_design_completed_at_time_zero_raises_no_service_alarm(self) -> None:
+        data = minimal_snapshot_data()
+        data["connections"][1]["initial_closed"] = False
+
+        result = self.run_events(data, _transfer("connect", 0, [], ["bus-load"]))
+
+        self.assertEqual(result["alarms"], [])
+        self.assertEqual(result["metrics"]["unserved_energy_mj"], 0)
+
+    def test_run_that_its_first_events_leave_short_raises_the_alarm_at_time_zero(self) -> None:
+        shed = {"id": "shed", "time_ms": 0, "kind": "load_step", "component_id": "load"}
+
+        result = self.run_events(_starved_snapshot_data(), shed | {"demand_w": 60})
+
+        [alarm] = result["alarms"]
+        self.assertEqual((alarm["code"], alarm["time_ms"]), ("load_unserved", 0))
+        self.assertEqual(alarm["message"], "Modeled unserved load increased to 10 W.")
+        self.assertEqual(alarm["causal_event_id"], "shed")
+
+    def test_supply_that_returns_as_the_battery_empties_raises_no_service_alarm(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1] |= _BATTERY
+
+        result = self.run_events(
+            data,
+            status_event(100, "component_failure", "source"),
+            status_event(200, "component_restore", "source"),
+        )
+
+        self.assertEqual(
+            self.happened(result, 200),
+            (["ups_depleted", "component_restore"], ["ups_energy_depleted"]),
+        )
+        self.assertNotIn("load_unserved", [alarm["code"] for alarm in result["alarms"]])
+        self.assertEqual(result["metrics"]["unserved_energy_mj"], 0)
+
+    def test_segment_names_every_transition_of_the_time_that_opened_it(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1] |= _BATTERY
+
+        result = self.run_events(
+            data,
+            {"id": "step", "time_ms": 0, "kind": "load_step", "component_id": "load"}
+            | {"demand_w": 80},
+            status_event(100, "component_failure", "source"),
+            status_event(200, "component_restore", "source"),
+        )
+
+        causes = {item["start_ms"]: item["causal_event_ids"] for item in result["timeline"]}
+        depleted = ["system.ups_depleted.bus.200", "component_restore-200"]
+        self.assertEqual(causes[0], ["system.initialized", "step"])
+        self.assertEqual(causes[100], ["component_failure-100"])
+        self.assertEqual(causes[150], ["system.ups_low_energy.bus.150"])
+        self.assertEqual(causes[200], depleted)
+        # Only the output resolution opened this one, and nothing had happened since.
+        self.assertEqual(causes[300], depleted)
+
+    def test_all_that_happens_at_the_horizon_is_applied(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1] |= _BATTERY | {"usable_energy_mj": 72_000}
+
+        result = self.run_events(
+            data,
+            status_event(100, "component_failure", "source"),
+            status_event(1_000, "component_restore", "source"),
+        )
+
+        self.assertEqual(
+            self.happened(result, 1_000),
+            (["ups_depleted", "component_restore"], ["ups_energy_depleted"]),
+        )
+
+    def test_batteries_that_empty_together_at_the_horizon_all_raise_their_alarms(self) -> None:
+        battery = _BATTERY | {"usable_energy_mj": 80_000}
+        data = network_data(
+            [
+                ("source", "utility", 200),
+                ("ups-a", "ups", 100, battery),
+                ("ups-b", "ups", 100, battery),
+                ("load-a", "load", 80),
+                ("load-b", "load", 80),
+            ],
+            [
+                ("source", "ups-a", 100),
+                ("source", "ups-b", 100),
+                ("ups-a", "load-a", 100),
+                ("ups-b", "load-b", 100),
+            ],
+        )
+
+        result = self.run_events(data, status_event(0, "component_failure", "source"))
+
+        self.assertEqual(
+            self.happened(result, 1_000),
+            (["ups_depleted"] * 2, ["ups_energy_depleted"] * 2 + ["load_unserved"]),
+        )
+
+    def test_transfer_can_be_written_as_two_of_the_same_time(self) -> None:
+        snapshot = parse_snapshot(reference_snapshot_data())
+        whole = reference_scenario_data("generator-success.scenario.json")
+        halves = copy.deepcopy(whole)
+        transfer = halves["events"].pop()
+        self.assertEqual(transfer["kind"], "atomic_transfer")
+        # The first one to be applied closes the generator while the utility is still closed.
+        halves["events"] += [
+            _transfer("a-close", transfer["time_ms"], [], transfer["close_connection_ids"]),
+            _transfer("b-open", transfer["time_ms"], transfer["open_connection_ids"], []),
+        ]
+
+        results = [simulate(snapshot, parse_scenario(data, snapshot)) for data in (whole, halves)]
+
+        for key in ("metrics", "alarms", "telemetry"):
+            self.assertEqual(results[0][key], results[1][key])
+
+    def test_service_alarm_is_active_while_load_is_unserved_whatever_coincides(self) -> None:
+        paths = ("utility-a", "utility-b", "ups-a", "ups-b")
+        for seed in range(200):
+            rng = seeded(seed)
+            # The load empties a multiple of 8,000 mJ in a multiple of 100 ms, as the events come.
+            batteries = rng.choices(range(1, 6), k=2)
+            data = network_data(
+                [
+                    ("utility-a", "utility", 100),
+                    ("utility-b", "utility", 100),
+                    *(
+                        (ups, "ups", 100, _BATTERY | {"usable_energy_mj": 8_000 * hundreds})
+                        for ups, hundreds in zip(paths[2:], batteries, strict=True)
+                    ),
+                    ("bus", "switchgear", 100),
+                    ("load", "load", 80),
+                ],
+                [
+                    ("utility-a", "ups-a", 100),
+                    ("utility-b", "ups-b", 100),
+                    ("ups-a", "bus", 100),
+                    ("ups-b", "bus", 100),
+                    ("bus", "load", 100),
+                ],
+            )
+            failed: set[str] = set()
+            events = []
+            for time_ms in range(0, 1_001, 100):
+                for name in rng.sample(paths, rng.randint(0, 2)):
+                    kind = "component_restore" if name in failed else "component_failure"
+                    failed ^= {name}
+                    event = status_event(time_ms, kind, name)
+                    events.append(event | {"id": f"{kind}-{name}-{time_ms}"})
+
+            result = self.run_events(data, *events)
+
+            with self.subTest(seed=seed):
+                applied = {item["event_id"] for item in result["transitions"]}
+                self.assertLessEqual({event["id"] for event in events}, applied)
+                unserved = {item["start_ms"]: item["unserved_w"] for item in result["timeline"]}
+                for time_ms, active in active_alarms(result).items():
+                    changes = [
+                        alarm_id
+                        for item in result["transitions"]
+                        if item["time_ms"] == time_ms
+                        for alarm_id in (*item["alarms_raised"], *item["alarms_cleared"])
+                        if alarm_id.endswith("load-unserved")
+                    ]
+                    self.assertLessEqual(len(changes), 1)
+                    if time_ms in unserved:
+                        self.assertEqual(
+                            ("load_unserved", None) in active, unserved[time_ms] > 0, time_ms
+                        )
+
+
 SPLIT = "stored_split_not_unique"
 
 

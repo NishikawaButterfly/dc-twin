@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -106,39 +107,36 @@ class _AlarmLedger:
 
 
 class _Run:
-    """Mutable transition bookkeeping shared by external and internal processing."""
+    """The state of a run at one instant, and the transitions that led to it.
 
-    def __init__(self, snapshot: Snapshot) -> None:
+    The transitions of an instant have an order, which decides the state that they leave, but no
+    time passes between them. So service is judged once, on the state after the last of them.
+    """
+
+    def __init__(self, snapshot: Snapshot, first_events: Sequence[Event]) -> None:
         self.snapshot = snapshot
         self.alarms = _AlarmLedger()
         self.state = initial_state(snapshot)
-        self.summary = solve_capacity(snapshot, self.state)
         self.transitions: list[dict[str, Any]] = []
         self.sequence = 0
         self.current_time = 0
-        self.causes = ["system.initialized"]
+        self.causes: list[str] = []
         self.split_explanation: dict[str, Any] | None = None
-        initial_raised, _initial_cleared = _service_alarms(
-            self.alarms,
-            time_ms=0,
-            event_id="system.initialized",
-            before_unserved_w=_NOMINAL_UNSERVED_W,
-            after_unserved_w=self.summary.unserved_w,
-        )
         self._record(
-            time_ms=0,
             event_id="system.initialized",
             event_kind="system_initialization",
             target_id=None,
             before_state_hash=_state_hash(self.state),
-            raised=initial_raised,
+            raised=[],
             cleared=[],
         )
+        for event in first_events:
+            self._apply_external(event)
+        self.summary = self._judge_service(before_unserved_w=_NOMINAL_UNSERVED_W)
 
     def _record(
         self,
         *,
-        time_ms: int,
         event_id: str,
         event_kind: str,
         target_id: str | None,
@@ -149,7 +147,7 @@ class _Run:
         self.transitions.append(
             {
                 "sequence": self.sequence,
-                "time_ms": time_ms,
+                "time_ms": self.current_time,
                 "event_id": event_id,
                 "event_kind": event_kind,
                 "target_id": target_id,
@@ -159,62 +157,64 @@ class _Run:
                 "alarms_cleared": cleared,
             }
         )
+        self.causes.append(event_id)
         self.sequence += 1
         _check_transition_limit(self.sequence)
 
-    def process_external(
-        self, event: Event, *, service_baseline: CapacityFlowSummary | None = None
-    ) -> None:
+    def settle(self, events: Sequence[Event]) -> None:
+        """Apply the battery milestones and then the events of this instant, and judge service."""
+
+        milestones = _battery_milestones(self.snapshot, self.state, self.summary)
+        if not milestones and not events:
+            return
+        self.causes = []
+        for kind, component_id in milestones:
+            self._apply_internal(kind, component_id)
+        for event in events:
+            self._apply_external(event)
+        self.summary = self._judge_service(before_unserved_w=self.summary.unserved_w)
+
+    def _apply_external(self, event: Event) -> None:
         before_hash = _state_hash(self.state)
-        candidate = self.state.clone()
-        direct_raised, direct_cleared = _apply_event(candidate, event, self.alarms)
-        _validate_runtime_switching(self.snapshot, candidate)
-        self.state = candidate
-        self.summary = solve_capacity(self.snapshot, self.state)
-        service_raised: list[str] = []
-        service_cleared: list[str] = []
-        if service_baseline is not None:
-            service_raised, service_cleared = _service_alarms(
-                self.alarms,
-                time_ms=event.time_ms,
-                event_id=event.id,
-                before_unserved_w=service_baseline.unserved_w,
-                after_unserved_w=self.summary.unserved_w,
-            )
+        raised, cleared = _apply_event(self.state, event, self.alarms)
         self._record(
-            time_ms=event.time_ms,
             event_id=event.id,
             event_kind=event.kind.value,
             target_id=event.component_id,
             before_state_hash=before_hash,
-            raised=[*direct_raised, *service_raised],
-            cleared=[*direct_cleared, *service_cleared],
+            raised=raised,
+            cleared=cleared,
         )
-        self.causes = [event.id]
 
-    def process_internal(self, kind: str, component_id: str) -> None:
+    def _apply_internal(self, kind: str, component_id: str) -> None:
         before_hash = _state_hash(self.state)
-        before_summary = self.summary
         event_id = f"system.{kind}.{component_id}.{self.current_time}"
         raised = [self._raise_internal_alarm(kind, component_id, event_id)]
-        self.summary = solve_capacity(self.snapshot, self.state)
-        service_raised, service_cleared = _service_alarms(
-            self.alarms,
-            time_ms=self.current_time,
-            event_id=event_id,
-            before_unserved_w=before_summary.unserved_w,
-            after_unserved_w=self.summary.unserved_w,
-        )
         self._record(
-            time_ms=self.current_time,
             event_id=event_id,
             event_kind=kind,
             target_id=component_id,
             before_state_hash=before_hash,
-            raised=[*raised, *service_raised],
-            cleared=service_cleared,
+            raised=raised,
+            cleared=[],
         )
-        self.causes = [event_id]
+
+    def _judge_service(self, *, before_unserved_w: int) -> CapacityFlowSummary:
+        """Solve the state that an instant leaves. Its last transition gets the service alarm."""
+
+        _validate_runtime_switching(self.snapshot, self.state)
+        summary = solve_capacity(self.snapshot, self.state)
+        last = self.transitions[-1]
+        raised, cleared = _service_alarms(
+            self.alarms,
+            time_ms=self.current_time,
+            event_id=last["event_id"],
+            before_unserved_w=before_unserved_w,
+            after_unserved_w=summary.unserved_w,
+        )
+        last["alarms_raised"] += raised
+        last["alarms_cleared"] += cleared
+        return summary
 
     def note_stored_split(self) -> None:
         """Keep the ranges of the first interval in which UPS units can share their supply."""
@@ -275,70 +275,38 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
         raise ContractError(
             "scenario.snapshot_mismatch", "Scenario and snapshot identifiers differ."
         )
-    run = _Run(snapshot)
+    pending = deque(scenario.events)
+    run = _Run(snapshot, _take_events(pending, 0))
     timeline: list[dict[str, Any]] = []
     accumulator = _Accumulator()
-    event_index = 0
-    if event_index < len(scenario.events) and scenario.events[event_index].time_ms == 0:
-        event_index = _process_external_group(
-            scenario.events,
-            event_index,
-            summary_getter=lambda: run.summary,
-            processor=run.process_external,
-        )
 
     while run.current_time < scenario.horizon_ms:
-        next_external_time = (
-            scenario.events[event_index].time_ms
-            if event_index < len(scenario.events)
-            else scenario.horizon_ms
-        )
-        milestone = _next_battery_milestone(snapshot, run.state, run.summary, run.current_time)
-        next_internal_time = milestone[0] if milestone is not None else scenario.horizon_ms
-        next_resolution_time = min(
+        boundary = min(
+            pending[0].time_ms if pending else scenario.horizon_ms,
+            _next_battery_milestone(snapshot, run.state, run.summary, run.current_time)
+            or scenario.horizon_ms,
             ((run.current_time // scenario.resolution_ms) + 1) * scenario.resolution_ms,
             scenario.horizon_ms,
         )
-        boundary = min(
-            next_external_time,
-            next_internal_time,
-            next_resolution_time,
-            scenario.horizon_ms,
+        if boundary <= run.current_time:
+            raise InvariantError("engine.time_regression", "Simulation time did not advance.")
+        duration_ms = boundary - run.current_time
+        run.note_stored_split()
+        _integrate_batteries(run.state, run.summary, duration_ms)
+        accumulator.add_segment(run.summary, duration_ms)
+        timeline.append(
+            _segment(
+                start_ms=run.current_time,
+                end_ms=boundary,
+                summary=run.summary,
+                state=run.state,
+                causal_event_ids=run.causes,
+            )
         )
-        if boundary < run.current_time:
-            raise InvariantError("engine.time_regression", "Simulation time moved backwards.")
-        if boundary > run.current_time:
-            duration_ms = boundary - run.current_time
-            run.note_stored_split()
-            _integrate_batteries(run.state, run.summary, duration_ms)
-            accumulator.add_segment(run.summary, duration_ms)
-            timeline.append(
-                _segment(
-                    start_ms=run.current_time,
-                    end_ms=boundary,
-                    summary=run.summary,
-                    state=run.state,
-                    causal_event_ids=run.causes,
-                )
-            )
-            run.current_time = boundary
-        if milestone is not None and milestone[0] == run.current_time:
-            run.process_internal(milestone[1], milestone[2])
-            continue
-        if (
-            event_index < len(scenario.events)
-            and scenario.events[event_index].time_ms == run.current_time
-        ):
-            event_index = _process_external_group(
-                scenario.events,
-                event_index,
-                summary_getter=lambda: run.summary,
-                processor=run.process_external,
-            )
-        if run.current_time == scenario.horizon_ms:
-            break
+        run.current_time = boundary
+        run.settle(_take_events(pending, boundary))
 
-    if event_index != len(scenario.events):
+    if pending:
         raise InvariantError("engine.unconsumed_events", "Not every validated event was consumed.")
     _assert_energy_balance(accumulator)
     metrics = _build_metrics(accumulator)
@@ -487,23 +455,13 @@ def _apply_status_event(
     return raised, cleared
 
 
-def _process_external_group(
-    events: tuple[Event, ...],
-    start_index: int,
-    *,
-    summary_getter: Callable[[], CapacityFlowSummary],
-    processor: Callable[..., None],
-) -> int:
-    """Apply equal-time events deterministically and evaluate service after the full group."""
+def _take_events(pending: deque[Event], time_ms: int) -> list[Event]:
+    """Take the events of one time from the front of those that are still to come."""
 
-    time_ms = events[start_index].time_ms
-    end_index = start_index
-    while end_index < len(events) and events[end_index].time_ms == time_ms:
-        end_index += 1
-    baseline = summary_getter()
-    for index in range(start_index, end_index):
-        processor(events[index], service_baseline=baseline if index == end_index - 1 else None)
-    return end_index
+    events = []
+    while pending and pending[0].time_ms == time_ms:
+        events.append(pending.popleft())
+    return events
 
 
 def _validate_runtime_switching(snapshot: Snapshot, state: RuntimeState) -> None:
@@ -553,32 +511,51 @@ def _service_alarms(
     return raised, cleared
 
 
+def _battery_milestones(
+    snapshot: Snapshot, state: RuntimeState, summary: CapacityFlowSummary
+) -> list[tuple[str, str]]:
+    """Name what the batteries that have supplied until now reach at this instant."""
+
+    low = []
+    depleted = []
+    for ups_id, _power_w, threshold_mj in _discharging(snapshot, summary):
+        energy_mj = state.battery_energy_mj[ups_id]
+        if energy_mj <= threshold_mj and ups_id not in state.low_energy_alarm_raised:
+            low.append(("ups_low_energy", ups_id))
+        if energy_mj == 0:
+            depleted.append(("ups_depleted", ups_id))
+    return [*low, *depleted]
+
+
 def _next_battery_milestone(
-    snapshot: Snapshot,
-    state: RuntimeState,
-    summary: CapacityFlowSummary,
-    current_time: int,
-) -> tuple[int, str, str] | None:
-    candidates: list[tuple[int, int, str, str]] = []
+    snapshot: Snapshot, state: RuntimeState, summary: CapacityFlowSummary, current_time: int
+) -> int | None:
+    """Give the next time at which a battery reaches its threshold or is empty."""
+
+    times = []
+    for ups_id, power_w, threshold_mj in _discharging(snapshot, summary):
+        energy_mj = state.battery_energy_mj[ups_id]
+        if energy_mj > threshold_mj:
+            duration_ms = _exact_duration(
+                energy_mj - threshold_mj, power_w, ups_id, "low-energy threshold"
+            )
+        else:
+            duration_ms = _exact_duration(energy_mj, power_w, ups_id, "depletion")
+        times.append(current_time + duration_ms)
+    return min(times, default=None)
+
+
+def _discharging(
+    snapshot: Snapshot, summary: CapacityFlowSummary
+) -> Iterator[tuple[str, int, int]]:
+    """Give the ID, the power and the low-energy threshold of each battery that supplies."""
+
     for ups_id in summary.battery_source_ids:
         power_w = summary.source_power_w.get(ups_id, 0)
-        if power_w <= 0:
-            continue
-        component = snapshot.component_by_id[ups_id]
-        energy_mj = state.battery_energy_mj[ups_id]
-        usable_mj = component.usable_energy_mj or 0
-        threshold_mj = usable_mj * (component.low_energy_threshold_pct or 0) // 100
-        if ups_id not in state.low_energy_alarm_raised and energy_mj >= threshold_mj:
-            delta_energy = energy_mj - threshold_mj
-            delta_ms = _exact_duration(delta_energy, power_w, ups_id, "low-energy threshold")
-            candidates.append((current_time + delta_ms, 10, ups_id, "ups_low_energy"))
-        else:
-            delta_ms = _exact_duration(energy_mj, power_w, ups_id, "depletion")
-            candidates.append((current_time + delta_ms, 20, ups_id, "ups_depleted"))
-    if not candidates:
-        return None
-    time_ms, _priority, component_id, kind = min(candidates)
-    return time_ms, kind, component_id
+        if power_w > 0:
+            component = snapshot.component_by_id[ups_id]
+            usable_mj = component.usable_energy_mj or 0
+            yield ups_id, power_w, usable_mj * (component.low_energy_threshold_pct or 0) // 100
 
 
 def _exact_duration(energy_mj: int, power_w: int, component_id: str, label: str) -> int:

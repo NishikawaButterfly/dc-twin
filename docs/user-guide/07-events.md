@@ -70,6 +70,12 @@ If the engine had evaluated after each event individually, that scenario would
 have shown an interruption of zero duration, and every metric that counts
 transitions would have been polluted by an artefact of authoring order.
 
+The milestones of a battery belong to the group of their millisecond, and are
+applied before its events. If the supply returns in the very millisecond in which
+the battery empties, the run records `ups_depleted` and then the restore, raises
+`ups_energy_depleted`, and no load goes unserved. Events at `0 ms` count the same
+way: a transfer at `0 ms` that completes the design raises no alarm.
+
 ## Failures
 
 A `component_failure` is a declaration, not a detection. It says: at this

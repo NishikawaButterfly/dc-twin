@@ -179,8 +179,10 @@ Nonzero only while demand is unserved. Chapter 14.
 
 ### `causal_event_ids`
 
-The event or events that produced this state. Internal transitions have
-synthetic IDs of the form `system.<kind>.<component>.<time>`:
+Every transition of the time that opened the segment, in the order in which they
+were applied. A segment that only the output resolution opened repeats the ones of
+the segment before. Internal transitions have synthetic IDs of the form
+`system.<kind>.<component>.<time>`:
 
 ```text
 system.initialized
