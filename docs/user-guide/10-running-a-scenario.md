@@ -268,6 +268,13 @@ Step 426/600 at T+07:05. Reported modeled state: Single path.
 This is the explorer's real strength: it is the fastest way to find *where* in
 a run the state changed, before going to the JSON for the exact figures.
 
+The diagram is not a drawing of the design. It has one fixed layout, two paths
+and one box for all loads, and it puts a source on path A or B when `a` or `b`
+is one of the parts of its ID between hyphens, as in `utility-a`. A bus that
+both paths share and a third source do not appear in it
+([#117](https://github.com/NishikawaButterfly/dc-twin/issues/117)). Read the
+design from the snapshot.
+
 **Events and alarms.** A merged, time-ordered table of transitions and alarms:
 
 ```text
