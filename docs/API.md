@@ -106,6 +106,9 @@ Errors:
 - `404 reference.scenario_not_found` when the identifier is not allowlisted.
 - `413` for a bounded-resource violation discovered during execution.
 - `422` for a contract, topology, or invariant rejection.
+- `500 storage.run_id_collision` when another computation already holds the run ID. A run ID has the first 16 of the 64 characters of the computation hash. Nothing is saved, and the ID keeps giving the earlier result.
+
+A run of a computation that is already retained returns the retained document.
 
 ## Retrieve a retained run
 
