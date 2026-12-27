@@ -38,7 +38,7 @@ class CanonicalJsonTests(unittest.TestCase):
                 load_path_strict(root / "absent.json")
             oversized = root / "oversized.json"
             oversized.write_text('{"key": "' + "x" * 32 + '"}', encoding="utf-8")
-            with self.assertRaisesRegex(ContractError, "exceeds"):
+            with self.assertRaisesRegex(ContractError, "43 bytes. The limit is 16"):
                 load_path_strict(oversized, max_bytes=16)
             invalid = root / "invalid-encoding.json"
             invalid.write_bytes(b'{"key": "\xff\xfe"}')

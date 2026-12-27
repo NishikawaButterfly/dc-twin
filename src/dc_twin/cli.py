@@ -24,6 +24,7 @@ from dc_twin.models import Scenario, Snapshot
 from dc_twin.validation import parse_scenario, parse_snapshot
 from dc_twin.version import ENGINE_VERSION, __version__
 
+MAX_RESULT_BYTES = 128 * 1024 * 1024
 _MAX_PORT = 65535
 _REPLAY_EXIT_CODES = {
     "reproduced": 0,
@@ -117,7 +118,7 @@ def _dispatch(arguments: argparse.Namespace) -> int:
         snapshot = parse_snapshot(load_path_strict(arguments.design))
         scenario = parse_scenario(load_path_strict(arguments.scenario), snapshot)
         result = simulate(snapshot, scenario)
-        _atomic_write_json(arguments.output, result, force=arguments.force)
+        _atomic_write(arguments.output, _result_file(result), force=arguments.force)
         return _emit(
             {
                 "run_id": result["run_id"],
@@ -128,7 +129,7 @@ def _dispatch(arguments: argparse.Namespace) -> int:
     if arguments.command == "replay":
         snapshot = parse_snapshot(load_path_strict(arguments.design))
         scenario = parse_scenario(load_path_strict(arguments.scenario), snapshot)
-        expected = load_path_strict(arguments.expected_result, max_bytes=20_000_000)
+        expected = load_path_strict(arguments.expected_result, max_bytes=MAX_RESULT_BYTES)
         if not isinstance(expected, dict) or not isinstance(expected.get("computation_hash"), str):
             raise ContractError(
                 "result.missing_computation_hash",
@@ -138,8 +139,8 @@ def _dispatch(arguments: argparse.Namespace) -> int:
         _emit(verification)
         return _REPLAY_EXIT_CODES[verification["verdict"]]
     if arguments.command == "compare":
-        left = check_result(load_path_strict(arguments.left, max_bytes=20_000_000), "left")
-        right = check_result(load_path_strict(arguments.right, max_bytes=20_000_000), "right")
+        left = check_result(load_path_strict(arguments.left, max_bytes=MAX_RESULT_BYTES), "left")
+        right = check_result(load_path_strict(arguments.right, max_bytes=MAX_RESULT_BYTES), "right")
         return _emit(compare_results(left, right))
     if arguments.command == "serve":
         return _serve(arguments)
@@ -153,7 +154,22 @@ def _dry_run(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
         "computation_hash": result["computation_hash"],
         "timeline_segments": len(result["timeline"]),
         "transitions": len(result["transitions"]),
+        "result_bytes": len(_result_file(result)),
     }
+
+
+def _result_file(result: dict[str, Any]) -> bytes:
+    """Give the file that run writes, and refuse one that compare and replay would not read."""
+
+    text = json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True)
+    content = f"{text}\n".encode()
+    if len(content) > MAX_RESULT_BYTES:
+        raise ResourceLimitError(
+            "result.size_limit",
+            f"The result file would have {len(content):,} bytes. The limit is "
+            f"{MAX_RESULT_BYTES:,}. A coarser resolution_ms makes it smaller.",
+        )
+    return content
 
 
 def _serve(arguments: argparse.Namespace) -> int:
@@ -177,7 +193,7 @@ def _serve(arguments: argparse.Namespace) -> int:
     return 0
 
 
-def _atomic_write_json(path: Path, value: Any, *, force: bool) -> None:
+def _atomic_write(path: Path, content: bytes, *, force: bool) -> None:
     target = path.resolve()
     if target.exists() and not force:
         raise ContractError(
@@ -187,19 +203,13 @@ def _atomic_write_json(path: Path, value: Any, *, force: bool) -> None:
     temporary_name: str | None = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
             prefix=f".{target.name}.",
             suffix=".tmp",
             dir=target.parent,
             delete=False,
         ) as temporary:
             temporary_name = temporary.name
-            json.dump(
-                value, temporary, ensure_ascii=False, allow_nan=False, indent=2, sort_keys=True
-            )
-            temporary.write("\n")
+            temporary.write(content)
             temporary.flush()
             os.fsync(temporary.fileno())
         Path(temporary_name).replace(target)
