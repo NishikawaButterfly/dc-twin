@@ -36,7 +36,9 @@ def loads_strict(payload: str, *, max_bytes: int = 1_048_576) -> Any:
     """Decode JSON while rejecting duplicate keys, NaN, and oversized requests."""
 
     if len(payload.encode("utf-8")) > max_bytes:
-        raise ContractError("contract.payload_too_large", "JSON payload exceeds 1 MiB.")
+        raise ContractError(
+            "contract.payload_too_large", f"The JSON payload has more than {max_bytes:,} bytes."
+        )
     try:
         value = json.loads(
             payload,
@@ -61,7 +63,10 @@ def load_path_strict(path: Path, *, max_bytes: int = 1_048_576) -> Any:
     except OSError as exc:
         raise ContractError("contract.file_unreadable", f"Cannot read {path.name}: {exc}") from exc
     if size > max_bytes:
-        raise ContractError("contract.payload_too_large", f"{path.name} exceeds 1 MiB.")
+        raise ContractError(
+            "contract.payload_too_large",
+            f"{path.name} has {size:,} bytes. The limit is {max_bytes:,}.",
+        )
     try:
         return loads_strict(path.read_text(encoding="utf-8"), max_bytes=max_bytes)
     except UnicodeDecodeError as exc:

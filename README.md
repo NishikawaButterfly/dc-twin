@@ -81,7 +81,7 @@ CI additionally runs Ruff, strict mypy, branch-coverage gates on the calculation
 
 ## Limitations
 
-The synchronous v1 envelope is bounded before simulation starts: at most 250 components, 500 connections, 1,000 external events, 10,000 timeline segments, 250,000 telemetry points, a 1 MiB input document, and a seven-day horizon.
+The synchronous v1 envelope is bounded before simulation starts: at most 250 components, 500 connections, 1,000 external events, 10,000 timeline segments, 250,000 telemetry points, a 1 MiB input document, and a seven-day horizon. A result file has at most 128 MiB.
 
 The model is lossless active power only. There is no voltage, frequency, reactive power, power factor, or efficiency. No short-circuit currents, protection settings, arc flash, harmonics, or transients. No thermal or mechanical behavior, no probabilistic reliability, and no economics. Nothing connects to real equipment (no Modbus or SCADA), and no result implies code compliance, construction suitability, or an Uptime Institute Tier rating. Read [docs/MODEL_SPECIFICATION.md](docs/MODEL_SPECIFICATION.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before interpreting a result.
 

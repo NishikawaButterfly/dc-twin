@@ -216,7 +216,8 @@ Version 1 applies these synchronous execution limits:
 
 | Resource | Limit |
 |---|---:|
-| Decoded JSON payload | 1 MiB per file/request |
+| Snapshot or scenario document | 1 MiB |
+| Result file | 128 MiB |
 | Components | 250 |
 | Connections | 500 |
 | Redundancy groups | 100 |
@@ -229,6 +230,8 @@ Version 1 applies these synchronous execution limits:
 Before execution, the parser estimates the resolution, external-event, UPS-milestone, and telemetry envelope and rejects a scenario that cannot remain within these limits.
 
 Some refusals depend on the state of the run: transfers that leave a transfer switch with two closed inputs, and a battery milestone between two milliseconds. `dc-twin validate-scenario` runs the scenario and writes no result, so it finds these too. With `--static-only` it checks the documents alone.
+
+The size of a result is known after its run. `dc-twin run` and `dc-twin validate-scenario` refuse a result file above the limit with `result.size_limit`, and `dc-twin compare` and `dc-twin replay` read up to the same limit.
 
 The simulator fails closed for, among other cases:
 

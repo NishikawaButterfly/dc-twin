@@ -126,6 +126,11 @@ horizon accepts 61,000 ms and rejects 60,000 ms. So the finest useful
 resolution is a little over one ten-thousandth of the horizon, and if you need
 millisecond detail across a long window you cannot have it in one run.
 
+A large topology can reach a third limit first: a result file has at most
+128 MiB, because `compare` and `replay` read no more. `validate-scenario` says
+the size of the file as `result_bytes`, and refuses a larger one with
+`result.size_limit`.
+
 ## Authoring the events
 
 Chapter 7 covers the eight kinds. Three habits are worth adopting.
@@ -153,7 +158,7 @@ dc-twin validate-scenario guide-2n.snapshot.json maint-overlap.scenario.json
 ```
 
 ```json
-{"dry_run": {"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "run_id": "run-b92bbdfef063c9e3", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
+{"dry_run": {"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "result_bytes": 1962974, "run_id": "run-b92bbdfef063c9e3", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
 ```
 
 The `hash` is the SHA-256 of the canonical scenario JSON, and it appears
