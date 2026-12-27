@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy import create_engine, insert, text
 
-from dc_twin.engine import simulate
+from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import DCTwinError
 from dc_twin.reference import ReferenceCatalog
 from dc_twin.storage import PostgresRunStore
@@ -42,6 +42,14 @@ class PostgresStoreTests(unittest.TestCase):
             self.assertEqual(self.store.save_run(result, **inputs), result)
         self.assertEqual(self.store.get_run(result["run_id"]), result)
         self.assertTrue(self.store.ready())
+
+    def test_stored_run_is_reproduced(self) -> None:
+        result, inputs = self.new_run()
+        stored = self.store.save_run(result, **inputs)
+
+        snapshot = parse_snapshot(inputs["snapshot"])
+        scenario = parse_scenario(inputs["scenario"], snapshot)
+        self.assertEqual(verify_replay(snapshot, scenario, stored)["verdict"], "reproduced")
 
     def test_another_computation_under_a_stored_id_is_refused(self) -> None:
         result, inputs = self.new_run()

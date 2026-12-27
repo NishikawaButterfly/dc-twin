@@ -237,7 +237,7 @@ def replay_run(run_id: str, request: Request) -> dict[str, Any] | JSONResponse:
     verification = verify_replay(
         catalog.snapshot_for(reference.scenario).snapshot,
         reference.scenario,
-        str(existing["computation_hash"]),
+        existing,
     )
     return {"run_id": run_id, **verification}
 

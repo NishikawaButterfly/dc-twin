@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -333,6 +333,12 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
     }
     telemetry = build_telemetry(snapshot, timeline)
     semantic_result["telemetry"] = telemetry
+    return _identified(semantic_result)
+
+
+def _identified(semantic_result: Mapping[str, Any]) -> dict[str, Any]:
+    """Put the computation hash, and the run ID that it gives, before the rest of a result."""
+
     computation_hash = sha256_json(semantic_result)
     return {
         "run_id": f"run-{computation_hash[:16]}",
@@ -341,14 +347,51 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
     }
 
 
-def verify_replay(snapshot: Snapshot, scenario: Scenario, expected_hash: str) -> dict[str, Any]:
-    """Replay and report semantic-hash equality without mutating the original result."""
+def _without(result: Mapping[str, Any], *names: str) -> dict[str, Any]:
+    return {name: value for name, value in result.items() if name not in names}
+
+
+def verify_replay(
+    snapshot: Snapshot, scenario: Scenario, stored: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Run a stored result again, and say whether it is reproduced or why it is not.
+
+    The first of these verdicts that applies is given:
+
+    - integrity_failure: the stored result is not the one that its hash and run ID were made from;
+    - inputs_changed: the design or the scenario is not the one of the stored result;
+    - engine_version_differs: another version of the engine wrote it;
+    - determinism_defect: the same engine gave another result for the same inputs;
+    - reproduced.
+    """
 
     replay = simulate(snapshot, scenario)
+    differences = {
+        name: {"expected": stored.get(name), "actual": replay[name]}
+        for name in ("snapshot_hash", "scenario_hash", "engine_version")
+        if stored.get(name) != replay[name]
+    }
+    if stored != _identified(_without(stored, "run_id", "computation_hash")):
+        verdict = "integrity_failure"
+    elif "snapshot_hash" in differences or "scenario_hash" in differences:
+        verdict = "inputs_changed"
+    elif differences:
+        verdict = "engine_version_differs"
+    elif stored["computation_hash"] != replay["computation_hash"]:
+        verdict = "determinism_defect"
+    else:
+        verdict = "reproduced"
+    content, replayed_content = (
+        sha256_json(_without(result, "run_id", "computation_hash", "engine_version"))
+        for result in (stored, replay)
+    )
     return {
-        "expected_computation_hash": expected_hash,
+        "verdict": verdict,
+        "matches": verdict == "reproduced",
+        "content_identical": content == replayed_content,
+        "differences": differences,
+        "expected_computation_hash": stored["computation_hash"],
         "actual_computation_hash": replay["computation_hash"],
-        "matches": replay["computation_hash"] == expected_hash,
         "replay_run_id": replay["run_id"],
     }
 

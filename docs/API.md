@@ -127,26 +127,39 @@ Run IDs are locators, not authorization credentials. The reference API has no us
 
 ### `POST /api/v1/runs/{run_id}/replay`
 
-Recomputes the bundled snapshot and scenario associated with the retained run and compares the resulting semantic hash. The request has no body. Replay does not mutate the original record or insert a replacement.
+Runs the bundled snapshot and scenario of the retained run again and says whether they give the retained result, or why not. The request has no body. Replay does not mutate the original record or insert a replacement.
 
 Response: `200 OK`
 
 ```json
 {
   "run_id": "run-0123456789abcdef",
+  "verdict": "reproduced",
+  "matches": true,
+  "content_identical": true,
+  "differences": {},
   "expected_computation_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "actual_computation_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-  "matches": true,
   "replay_run_id": "run-0123456789abcdef"
 }
 ```
+
+`verdict` is the first of these that applies:
+
+| `verdict` | Meaning |
+|---|---|
+| `integrity_failure` | The retained result is not the one that its computation hash and run ID were made from. Something changed it after the run |
+| `inputs_changed` | The bundled snapshot or scenario is not the one of the run |
+| `engine_version_differs` | Another engine version wrote the retained result. The computation hash covers the version, so the hashes cannot match |
+| `determinism_defect` | The same engine version gives another result for the same inputs. Fail the release or the operational verification, and report it |
+| `reproduced` | The run gives the retained result again. `matches` is `true` for this verdict only |
+
+`differences` has the `snapshot_hash`, the `scenario_hash` and the `engine_version` that differ, each with its `expected` value, of the retained result, and its `actual` value. `content_identical` says whether the two results are the same apart from the run ID, the computation hash and the engine version.
 
 Responses:
 
 - `404 run.not_found` when the original run is not retained.
 - `409 replay.input_unavailable` when the run exists but its immutable reference fixture is unavailable in the current engine build.
-
-A `matches=false` response is never silently coerced to success. The computation hash covers `engine_version`, so compare the version in the retained result with the one that `/health/live` gives. When they are the same, the mismatch is evidence of semantic drift and should fail a release or operational verification. When they differ, the hashes cannot match, and the mismatch says nothing more.
 
 ## Export synthetic telemetry
 

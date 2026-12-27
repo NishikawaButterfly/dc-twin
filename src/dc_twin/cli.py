@@ -17,6 +17,13 @@ from dc_twin.validation import parse_scenario, parse_snapshot
 from dc_twin.version import ENGINE_VERSION, __version__
 
 _MAX_PORT = 65535
+_REPLAY_EXIT_CODES = {
+    "reproduced": 0,
+    "integrity_failure": 5,
+    "determinism_defect": 5,
+    "inputs_changed": 6,
+    "engine_version_differs": 6,
+}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -47,7 +54,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--force", action="store_true")
 
-    replay = subcommands.add_parser("replay", help="Verify a result computation hash.")
+    replay = subcommands.add_parser(
+        "replay", help="Run a stored result again and say whether it is the same."
+    )
     replay.add_argument("design", type=Path)
     replay.add_argument("scenario", type=Path)
     replay.add_argument("expected_result", type=Path)
@@ -105,9 +114,9 @@ def _dispatch(arguments: argparse.Namespace) -> int:
                 "result.missing_computation_hash",
                 "Expected result does not contain a computation_hash string.",
             )
-        verification = verify_replay(snapshot, scenario, expected["computation_hash"])
+        verification = verify_replay(snapshot, scenario, expected)
         _emit(verification)
-        return 0 if verification["matches"] else 5
+        return _REPLAY_EXIT_CODES[verification["verdict"]]
     if arguments.command == "compare":
         left = _result(load_path_strict(arguments.left, max_bytes=20_000_000), "left")
         right = _result(load_path_strict(arguments.right, max_bytes=20_000_000), "right")

@@ -61,7 +61,8 @@ the package and engine versions as a line of text.
 | 2 | Contract or topology rejection |
 | 3 | Internal invariant failure |
 | 4 | Filesystem operation failed |
-| 5 | Replay hash mismatch |
+| 5 | Replay: the stored result was edited, or the same engine gives another result for the same inputs |
+| 6 | Replay: the inputs or the engine version are not the ones of the stored result |
 
 Note that resource-limit rejections exit 1 while contract rejections exit 2,
 which is worth knowing if you are branching on exit codes in a script. Branch
@@ -177,10 +178,10 @@ The two interfaces run the same kernel and agree exactly, which is the point.
 byte-identical to the payload the `POST` returned. Run IDs are locators, not
 credentials.
 
-**Replay.** `POST /api/v1/runs/{run_id}/replay` recomputes and compares:
+**Replay.** `POST /api/v1/runs/{run_id}/replay` runs it again and compares:
 
 ```json
-{"run_id": "run-08d7b363191f52c3", "expected_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "actual_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "matches": true, "replay_run_id": "run-08d7b363191f52c3"}
+{"run_id": "run-08d7b363191f52c3", "verdict": "reproduced", "matches": true, "content_identical": true, "differences": {}, "expected_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "actual_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "replay_run_id": "run-08d7b363191f52c3"}
 ```
 
 **Telemetry.** `GET /api/v1/runs/{run_id}/telemetry.csv` is the only export

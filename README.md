@@ -66,7 +66,7 @@ dc-twin run examples/synthetic/reference-2n.snapshot.json examples/synthetic/sce
 dc-twin replay examples/synthetic/reference-2n.snapshot.json examples/synthetic/scenarios/composite-failure.scenario.json results/composite.json
 ```
 
-`replay` re-runs the simulation and checks the stored computation hash. The CLI refuses to overwrite an existing result unless you pass `--force`. API routes, error format (RFC 9457 Problem Details), and health endpoints are described in [docs/API.md](docs/API.md).
+`replay` runs the simulation again and says whether it gives the stored result, or why not: changed inputs, another engine version, an edited result or a determinism defect. The CLI refuses to overwrite an existing result unless you pass `--force`. API routes, error format (RFC 9457 Problem Details), and health endpoints are described in [docs/API.md](docs/API.md).
 
 ## Tests
 
