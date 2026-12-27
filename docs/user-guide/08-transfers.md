@@ -77,32 +77,22 @@ input**:
 
 The scenario is in
 [`fixtures/parallel.scenario.json`](fixtures/parallel.scenario.json).
-Validation passes:
+Validation refuses it:
 
 ```powershell
 dc-twin validate-scenario examples/synthetic/reference-2n.snapshot.json parallel.scenario.json
 ```
 
 ```json
-{"hash": "abac7aac081d3d3cdf3648887138ff5060da19a652bccf9cd623c29b77374bc2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
-```
-
-The run does not:
-
-```powershell
-dc-twin run examples/synthetic/reference-2n.snapshot.json parallel.scenario.json --output results/parallel.json
-```
-
-```json
 {"detail": "Runtime transfer would parallel inputs at ats-a: utility-a-to-ats-a, generator-a-to-ats-a.", "error_code": "topology.parallel_sources"}
 ```
 
-Exit code 2, no result file written.
+Exit code 2. `dc-twin run` gives the same error and writes no result file.
 
-Two things to take from this. First, **`validate-scenario` passing does not
-mean the scenario will run.** Structural validation cannot see state that only
-exists mid-simulation. Budget for the possibility that a scenario fails at
-`run` time after validating cleanly.
+Two things to take from this. First, **only a run can find it.** Nothing is
+wrong with the two documents: the second closed input exists at 90 s and not
+before. That is why `validate-scenario` also runs the scenario. With
+`--static-only` it checks the documents alone, and this scenario passes.
 
 Second, and more important: **this guard is a contract check, not a safety
 analysis.** It enforces one modelling rule — v1 does not model source

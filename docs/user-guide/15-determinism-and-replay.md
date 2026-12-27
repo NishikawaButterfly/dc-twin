@@ -28,12 +28,12 @@ You can get the input hashes without running anything:
 
 ```powershell
 dc-twin validate-design guide-2n.snapshot.json
-dc-twin validate-scenario guide-2n.snapshot.json feed-loss-2n.scenario.json
+dc-twin validate-scenario guide-2n.snapshot.json feed-loss-2n.scenario.json --static-only
 ```
 
 ```json
 {"hash": "bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3", "snapshot_id": "guide-2n", "valid": true}
-{"hash": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "scenario_id": "GUIDE-2N-FEED-LOSS", "valid": true}
+{"dry_run": null, "hash": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "scenario_id": "GUIDE-2N-FEED-LOSS", "valid": true}
 ```
 
 ## The guarantee

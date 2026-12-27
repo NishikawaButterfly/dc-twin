@@ -57,16 +57,15 @@ the package and engine versions as a line of text.
 | Code | Meaning |
 |---:|---|
 | 0 | Success |
-| 1 | Resource-limit rejection, and other errors not covered below |
-| 2 | Contract or topology rejection |
+| 1 | An error that the tool did not foresee, with a Python traceback. Report it |
+| 2 | Contract, topology or resource-limit rejection, and a command line that cannot be read |
 | 3 | Internal invariant failure |
 | 4 | Filesystem operation failed |
 | 5 | Replay: the stored result was edited, or the same engine gives another result for the same inputs |
 | 6 | Replay: the inputs or the engine version are not the ones of the stored result |
 
-Note that resource-limit rejections exit 1 while contract rejections exit 2,
-which is worth knowing if you are branching on exit codes in a script. Branch
-on `error_code` from the JSON body instead; it is the stable contract.
+To tell one rejection from another in a script, branch on `error_code` from the
+JSON body. It is the stable contract.
 
 ### The four analysis commands
 
