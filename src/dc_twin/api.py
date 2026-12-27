@@ -10,6 +10,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.routing import Route
 
 from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import DCTwinError, InvalidParameter
@@ -128,6 +131,43 @@ async def request_validation_error(request: Request, exc: RequestValidationError
         error_code="api.validation_failed",
         invalid_params=parameters,
     )
+
+
+@app.exception_handler(HTTPException)
+async def no_route_error(request: Request, exc: HTTPException) -> JSONResponse:
+    """Answer a request that no route takes in the shape of the other errors.
+
+    The static files are mounted at the root, so a request with the wrong method for its route ends
+    there. They answer 404 to GET and HEAD, and 405 to all else, and name no method.
+    """
+
+    path = request.url.path
+    methods = {
+        method
+        for route in app.routes
+        if isinstance(route, Route) and route.path_regex.match(path)
+        for method in route.methods or ()
+    }
+    if exc.status_code == HTTPStatus.METHOD_NOT_ALLOWED and not path.startswith("/api/"):
+        methods = methods or {"GET", "HEAD"}
+    if not methods:
+        return _problem(
+            request,
+            status=404,
+            title="Route not found",
+            detail="Nothing is served at this path.",
+            error_code="api.route_not_found",
+        )
+    allowed = ", ".join(sorted(methods))
+    response = _problem(
+        request,
+        status=405,
+        title="Method not allowed",
+        detail=f"This path takes {allowed} and not {request.method}.",
+        error_code="api.method_not_allowed",
+    )
+    response.headers["Allow"] = allowed
+    return response
 
 
 def _catalog(request: Request) -> ReferenceCatalog:
