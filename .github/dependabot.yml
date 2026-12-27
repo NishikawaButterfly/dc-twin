@@ -8,11 +8,12 @@ updates:
     open-pull-requests-limit: 10
     labels: [dependencies, python]
     groups:
-      # The test and release extras, and the build and sbom groups. None of
-      # it is a runtime dependency, so an upgrade of any size only has to
-      # pass CI, which builds the package and installs it.
+      # The test and release extras, and the build, sbom and browser groups.
+      # None of it is a runtime dependency, so an upgrade of any size only
+      # has to pass CI, which builds the package, installs it, and opens the
+      # page in Chromium.
       dev-tools:
-        patterns: [build, cyclonedx-bom, hatchling, httpx, jsonschema, mypy, pip-audit, pytest, pytest-cov, ruff, twine]
+        patterns: [build, cyclonedx-bom, hatchling, httpx, jsonschema, mypy, pip-audit, playwright, pytest, pytest-cov, ruff, twine]
       # What the image runs to serve the API. pydantic is the validation
       # layer fastapi runs on, so the three are tested together. Dependabot
       # reads x.y.z by position: until fastapi and uvicorn reach 1.0, their

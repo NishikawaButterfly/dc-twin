@@ -21,6 +21,7 @@ and disappear when the machine stops itself.
 - Allocates power with an integer max-flow pass over component and connection ratings, in `(priority, service_order, component_id)` order. A later load can move an earlier one to another route and cannot take power from it, and batteries supply only what live sources cannot.
 - Records SHA-256 replay and state hashes plus a formula-level explanation for each metric, so the same inputs and model version reproduce the same result hash.
 - Serves stored runs through a read-only FastAPI application, a dependency-free web page, and immutable PostgreSQL records with Alembic migrations. The API exposes only the bundled reference scenarios and accepts no arbitrary topology.
+- Shows the page in English, Spanish, simplified Chinese, Arabic, German, Hindi or Thai, as the reader chooses in its header. See [the language of the page](docs/user-guide/10-running-a-scenario.md#the-language-of-the-page) and the limits below.
 
 The simulation kernel imports no web or database framework. Contracts, the full model rules, and the [architecture decision records](adr/) are documented under [docs/](docs/).
 
@@ -77,9 +78,12 @@ python scripts/check_contracts.py
 python scripts/check_reference_results.py
 python -m unittest discover -s tests -v
 node --check web/app.js
+node --test "tests/web/*.test.js"
 ```
 
-CI additionally runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, a build of the package that is installed in an empty environment and used there, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
+The last command needs Node 22 or newer. It runs the language logic of the page and compares each language file with the English one.
+
+CI additionally opens the page in Chromium in each of its languages, and runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, a build of the package that is installed in an empty environment and used there, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
 
 ## Limitations
 
@@ -94,6 +98,8 @@ The redundancy state of a run (`two_n`, `single_path`, `supported`, `battery_bac
 - `battery_backed` is also reported when an eligible battery delivers nothing. Two 600 kW sources serve a 1 MW load as `supported`, and as `battery_backed` once an idle UPS is added ([#115](https://github.com/NishikawaButterfly/dc-twin/issues/115)).
 
 [#115](https://github.com/NishikawaButterfly/dc-twin/issues/115) is to replace the state with the supply that a run observed, and to judge redundancy by simulating the failures that test it.
+
+Only the page has languages. The documents, the reports, the command line, and text from the server and from data stay in English: the sentence of each row in the table of events and alarms is one such text. In Arabic the page is laid out from right to left, and its drawing, timeline, bars, values, identifiers and hashes keep left to right; a name in the drawing reads in its own direction. The translations were written without a review by native speakers of each language. If a sentence is wrong or awkward, open an issue with the language, the English text and a better wording.
 
 All public data is synthetic. The repository contains no customer topology, site identifiers, operational telemetry, or client-derived ratings, and every sample declares `data_classification: "synthetic"`. See [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
 

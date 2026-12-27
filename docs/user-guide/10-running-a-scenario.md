@@ -297,6 +297,61 @@ not validate real-world equipment or operation.
 
 **Downloads.** *Result JSON* and *Telemetry CSV*.
 
+### The language of the page
+
+The header has a selector, marked with a globe and the word for "Language". It
+offers English, Spanish (Español), simplified Chinese (简体中文), Arabic
+(العربية), German (Deutsch), Hindi (हिन्दी) and Thai (ไทย). A change redraws
+every text at once, without loading the page again, and keeps the selected
+scenarios, the result, the position in its timeline and the comparison.
+
+The page decides its language in this order:
+
+1. `?lang=` in the address, with one of the codes `en`, `es`, `zh-Hans`, `ar`,
+   `de`, `hi` and `th`, as in `http://127.0.0.1:8099/?lang=de`.
+2. The last choice in the selector, which the browser keeps under the key
+   `dc-twin.lang`.
+3. The first language of the browser that the page has. Any Chinese gives
+   simplified Chinese.
+4. English.
+
+Nothing about the language is sent to the API. The server sees the request for
+the language file, and `?lang=` when the address has it. Each language is one file
+that the page fetches, and a language whose file cannot be read leaves the page
+as it is, with a note under the selector; choosing it again asks for the file
+again. When the English file itself cannot be read, the page shows one English
+sentence that asks for a reload, and its controls are off.
+
+The page translates its own text, the names and descriptions of the five
+reference scenarios, and the codes of a result, such as `single_path` or
+`maintenance_start`. A code without a translation reads as its English words.
+
+What stays in English:
+
+- the documents, this guide among them;
+- the reports: the result JSON and the telemetry CSV, with their file names;
+- the command line;
+- text from the server and from data: the explanation of a metric, the message
+  of an alarm, the sentence of an error answer, and the name of a scenario that
+  is not one of the five. Identifiers and hashes are shown as they are. In the
+  table of events and alarms, the sentence of each row reads in English in
+  every language, as "pdu-b entered planned maintenance."
+
+Numbers have Latin digits in every language, so that a value is not misread,
+and the separators of the language: `1,600 kW` in English is `1.600 kW` in
+German. Units are SI symbols and are not translated.
+
+Limits:
+
+- In Arabic the page is laid out from right to left. The drawing of the two
+  paths, the timeline with its slider, the bars, the values, the identifiers
+  and the hashes keep left to right. A name in the drawing reads in its own
+  direction.
+- An error answer has a translated heading, and under it the sentence of the
+  server, in English.
+
+The translations were written without a review by native speakers of each language. If a sentence is wrong or awkward, open an issue with the language, the English text and a better wording.
+
 ### What the explorer cannot do
 
 It cannot load your topology. It cannot load your scenario. It cannot edit an
