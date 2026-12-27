@@ -70,12 +70,14 @@ echo
 get http://127.0.0.1:8000/api/v1/openapi.json \
   | "${bin}/python" -c "import json, sys; assert json.load(sys.stdin)['info']['version'] == sys.argv[1]" "${version}"
 get http://127.0.0.1:8000/ | grep --fixed-strings '<title>'
-# The server offers the language logic of the page and each of its language files as the
-# checkout has them, from the copies in the package.
+# The server offers the language logic of the page and each of its seven language files as the
+# checkout has them, from the copies in the package. The languages are named here, so that a
+# file that is missing in the checkout fails as one that is missing in the package does.
 get http://127.0.0.1:8000/i18n.js | cmp - "${root}/web/i18n.js"
-for file in "${root}"/web/locales/*.json; do
-  get "http://127.0.0.1:8000/locales/$(basename "${file}")" | cmp - "${file}"
+for code in en es zh-Hans ar de hi th; do
+  get "http://127.0.0.1:8000/locales/${code}.json" | cmp - "${root}/web/locales/${code}.json"
 done
+echo "The package serves the seven language files as the checkout has them."
 # The server offers each example scenario of the checkout, from the copies in the package.
 get http://127.0.0.1:8000/api/v1/reference-scenarios \
   | "${bin}/python" -c "import json, sys; assert len(json.load(sys.stdin)['scenarios']) == int(sys.argv[1])" \
