@@ -58,6 +58,8 @@ A released contract does not change: `contracts/FROZEN.json` pins each one by th
 
 Breaking changes use a new contract directory and schema version. Existing versioned contracts are not silently reinterpreted.
 
+A contract that no release contains yet is a draft, as `contracts/result/v2/schema.json` is. Its title says so, `contracts/FROZEN.json` does not pin it, and it can change until a release freezes it.
+
 ## Versions
 
 `src/dc_twin/version.py` sets the version of the package and the version of the engine. The build, the API, the CLI and the results take them from there. `python scripts/check_versions.py` compares that file with what states either version elsewhere, and with `CHANGELOG.md`:

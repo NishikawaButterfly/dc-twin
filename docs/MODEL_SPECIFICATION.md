@@ -216,6 +216,8 @@ Canonical JSON uses UTF-8, recursively sorted object keys, `,` and `:` separator
 
 The computation hash covers the deterministic semantic result, excluding `run_id` and the computation-hash field. It covers `engine_version`, so another engine version gives another hash; [ADR 0003](../adr/0003-engine-version.md) says what else can differ then. Given the same canonical inputs and released engine version, replay must produce the same computation hash. A replay gives a verdict: the result is reproduced, or it is not because the inputs changed, because another engine version wrote it, or because it was edited after its run. When none of these holds, it is a determinism defect.
 
+The paragraph above gives the rule of a version 1 result, which is what the engine writes. The draft of version 2 records two hashes. `content_hash` covers the result without `run_id`, `computation_hash`, `content_hash`, `engine_version` and `producer`. `computation_hash` covers the result without `run_id`, `computation_hash` and `producer`, so it covers `engine_version` and `content_hash`. In both versions `run_id` is `run-` followed by the first 16 hexadecimal digits of `computation_hash`. [ADR 0005](../adr/0005-result-version-2-hashes.md) gives the reasons.
+
 ## 7. Rejection conditions
 
 Version 1 applies these synchronous execution limits:

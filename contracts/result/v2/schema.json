@@ -1,0 +1,1318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/NishikawaButterfly/dc-twin/main/contracts/result/v2/schema.json",
+  "title": "Simulation Result v2 (draft)",
+  "description": "A draft of the second version of the result of the simplified electrical capacity simulator. It is not released: it can change until a release freezes it, and the engine does not write it yet. The blocks that it does not require are the ones no engine computes yet. It is not an AC power-flow, protection, certification, or control-system result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_id",
+    "schema_version",
+    "run_id",
+    "computation_hash",
+    "content_hash",
+    "engine_version",
+    "producer",
+    "inputs",
+    "design",
+    "metrics",
+    "timeline",
+    "transitions",
+    "alarms",
+    "explanations"
+  ],
+  "properties": {
+    "schema_id": {
+      "const": "dc-twin.simulation-result"
+    },
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run-[a-f0-9]{16}$",
+      "description": "The text run- and the first 16 hexadecimal digits of computation_hash."
+    },
+    "computation_hash": {
+      "$ref": "#/$defs/sha256",
+      "description": "The SHA-256 of the canonical JSON of the result without run_id, computation_hash and producer. It covers engine_version and content_hash."
+    },
+    "content_hash": {
+      "$ref": "#/$defs/sha256",
+      "description": "The SHA-256 of the canonical JSON of the result without run_id, computation_hash, content_hash, engine_version and producer."
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$"
+    },
+    "producer": {
+      "$ref": "#/$defs/producer"
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "scenario"
+      ],
+      "properties": {
+        "snapshot": {
+          "$ref": "#/$defs/snapshot_input"
+        },
+        "scenario": {
+          "$ref": "#/$defs/scenario_input"
+        }
+      }
+    },
+    "design": {
+      "$ref": "#/$defs/design"
+    },
+    "metrics": {
+      "$ref": "#/$defs/metrics"
+    },
+    "timeline": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/timeline_segment"
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/transition"
+      }
+    },
+    "alarms": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/alarm"
+      }
+    },
+    "explanations": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "$ref": "#/$defs/explanation"
+        }
+      }
+    },
+    "definitions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The meaning of each term that the result uses.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "loads": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+      },
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$": {
+          "$ref": "#/$defs/load_outcome"
+        }
+      }
+    },
+    "criticality": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "enum": [
+          "life_safety",
+          "critical_it",
+          "critical_mechanical",
+          "mechanical",
+          "house",
+          "unclassified"
+        ]
+      },
+      "patternProperties": {
+        "^[a-z_]+$": {
+          "$ref": "#/$defs/class_outcome"
+        }
+      }
+    },
+    "topology_states": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "patternProperties": {
+        "^[a-f0-9]{64}$": {
+          "$ref": "#/$defs/topology_state"
+        }
+      }
+    },
+    "batteries": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+      },
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$": {
+          "$ref": "#/$defs/battery"
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "nonnegative_integer": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000000000000000000
+    },
+    "time_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 604800000
+    },
+    "integer_by_id": {
+      "type": "object",
+      "additionalProperties": false,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+      },
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$": {
+          "$ref": "#/$defs/nonnegative_integer"
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "component",
+            "connection"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "supply_state": {
+      "type": "string",
+      "enum": [
+        "no_demand",
+        "unsupplied",
+        "partially_supplied",
+        "supplied_with_stored_energy",
+        "supplied_from_live_sources"
+      ]
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package",
+        "package_version",
+        "python_version"
+      ],
+      "properties": {
+        "package": {
+          "const": "dc-twin"
+        },
+        "package_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "python_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "description": "What wrote the result. No hash covers it."
+    },
+    "snapshot_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot_id",
+        "design_revision",
+        "schema_version",
+        "hash",
+        "source_document_hash"
+      ],
+      "properties": {
+        "snapshot_id": {
+          "$ref": "#/$defs/id"
+        },
+        "design_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_document_hash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "scenario_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario_id",
+        "label",
+        "schema_version",
+        "hash",
+        "source_document_hash",
+        "horizon_ms",
+        "resolution_ms"
+      ],
+      "properties": {
+        "scenario_id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_document_hash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "horizon_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800000
+        },
+        "resolution_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 604800000
+        }
+      }
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "components",
+        "connections",
+        "redundancy_groups"
+      ],
+      "properties": {
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 250,
+          "items": {
+            "$ref": "#/$defs/component"
+          }
+        },
+        "connections": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/connection"
+          }
+        },
+        "redundancy_groups": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/redundancy_group"
+          }
+        }
+      },
+      "description": "The design that was simulated, as the result repeats it."
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "path",
+        "capacity_w",
+        "initial_status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "utility",
+            "generator",
+            "switchgear",
+            "transformer",
+            "ups",
+            "ats",
+            "sts",
+            "pdu",
+            "load"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "shared"
+          ]
+        },
+        "capacity_w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000000
+        },
+        "initial_status": {
+          "type": "string",
+          "enum": [
+            "available",
+            "failed",
+            "maintenance"
+          ]
+        },
+        "start_delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600000
+        },
+        "usable_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "low_energy_threshold_pct": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "demand_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "service_order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "criticality": {
+          "type": "string",
+          "enum": [
+            "life_safety",
+            "critical_it",
+            "critical_mechanical",
+            "mechanical",
+            "house",
+            "unclassified"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from_component",
+        "to_component",
+        "capacity_w",
+        "initial_closed"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "from_component": {
+          "$ref": "#/$defs/id"
+        },
+        "to_component": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity_w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000000
+        },
+        "initial_closed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "redundancy_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "mode",
+        "members"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "N",
+            "N_PLUS_1",
+            "TWO_N"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 250,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "demanded_energy_mj",
+        "served_energy_mj",
+        "unserved_energy_mj",
+        "service_ratio_ppm",
+        "peak_demand_w",
+        "peak_served_w",
+        "peak_stranded_capacity_w",
+        "minimum_served_w"
+      ],
+      "properties": {
+        "demanded_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "served_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "service_ratio_ppm": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "peak_demand_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "peak_served_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "peak_stranded_capacity_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "minimum_served_w": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/nonnegative_integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interruption_duration_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "interruption_count": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "modeled_redundancy_state": {
+          "type": "string",
+          "enum": [
+            "two_n",
+            "supported",
+            "single_path",
+            "battery_backed",
+            "partial_service",
+            "no_path",
+            "no_demand"
+          ]
+        },
+        "unserved_load_unavailable_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_initial_shortfall_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_interruption_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "shortfall_duration_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "load_interruption_count": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "loads_interrupted": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "loads_never_fully_supplied": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "peak_unserved_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "stored_energy_discharged_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "stored_supply_duration_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "worst_supply_state": {
+          "$ref": "#/$defs/supply_state"
+        }
+      }
+    },
+    "load_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "demanded_energy_mj",
+        "served_energy_mj",
+        "unserved_energy_mj",
+        "unserved_load_unavailable_mj",
+        "unserved_initial_shortfall_mj",
+        "unserved_interruption_mj",
+        "service_ratio_ppm",
+        "interruption_count",
+        "interruption_duration_ms",
+        "longest_interruption_ms",
+        "first_interruption_ms",
+        "interruption_open_at_end",
+        "never_fully_supplied",
+        "first_full_supply_ms",
+        "short_at_end",
+        "peak_unserved_w"
+      ],
+      "properties": {
+        "demanded_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "served_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_load_unavailable_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_initial_shortfall_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_interruption_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "service_ratio_ppm": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interruption_count": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "interruption_duration_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "longest_interruption_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "first_interruption_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interruption_open_at_end": {
+          "type": "boolean"
+        },
+        "never_fully_supplied": {
+          "type": "boolean"
+        },
+        "first_full_supply_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "short_at_end": {
+          "type": "boolean"
+        },
+        "peak_unserved_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        }
+      }
+    },
+    "class_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "load_count",
+        "demanded_energy_mj",
+        "served_energy_mj",
+        "unserved_energy_mj",
+        "unserved_load_unavailable_mj",
+        "unserved_initial_shortfall_mj",
+        "unserved_interruption_mj",
+        "service_ratio_ppm",
+        "loads_interrupted",
+        "load_interruption_count",
+        "loads_never_fully_supplied",
+        "longest_interruption_ms",
+        "peak_unserved_w"
+      ],
+      "properties": {
+        "load_count": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "demanded_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "served_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_load_unavailable_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_initial_shortfall_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_interruption_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "service_ratio_ppm": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "loads_interrupted": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "load_interruption_count": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "loads_never_fully_supplied": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "longest_interruption_ms": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "peak_unserved_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        }
+      }
+    },
+    "timeline_segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start_ms",
+        "end_ms",
+        "demand_w",
+        "served_w",
+        "unserved_w",
+        "stranded_capacity_w",
+        "loads",
+        "battery_energy_mj",
+        "source_power_w",
+        "connection_flow_w",
+        "state_hash",
+        "causal_event_ids"
+      ],
+      "properties": {
+        "start_ms": {
+          "$ref": "#/$defs/time_ms"
+        },
+        "end_ms": {
+          "$ref": "#/$defs/time_ms"
+        },
+        "demand_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "served_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "unserved_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "stranded_capacity_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "loads": {
+          "type": "object",
+          "additionalProperties": false,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+          },
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "demand_w",
+                "served_w"
+              ],
+              "properties": {
+                "demand_w": {
+                  "$ref": "#/$defs/nonnegative_integer"
+                },
+                "served_w": {
+                  "$ref": "#/$defs/nonnegative_integer"
+                }
+              }
+            }
+          }
+        },
+        "battery_energy_mj": {
+          "$ref": "#/$defs/integer_by_id"
+        },
+        "source_power_w": {
+          "$ref": "#/$defs/integer_by_id"
+        },
+        "connection_flow_w": {
+          "$ref": "#/$defs/integer_by_id"
+        },
+        "state_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "causal_event_ids": {
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/trace_id"
+          }
+        },
+        "redundancy_state": {
+          "type": "string",
+          "enum": [
+            "two_n",
+            "supported",
+            "single_path",
+            "battery_backed",
+            "partial_service",
+            "no_path",
+            "no_demand"
+          ]
+        },
+        "stored_supply_w": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "supply_state": {
+          "$ref": "#/$defs/supply_state"
+        },
+        "component_flow_w": {
+          "$ref": "#/$defs/integer_by_id"
+        },
+        "topology_hash": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "topology_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "loads"
+      ],
+      "properties": {
+        "loads": {
+          "type": "object",
+          "additionalProperties": false,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+          },
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "independent_live_paths",
+                "independent_paths_with_stored_energy",
+                "reachable_with_stored_energy",
+                "single_points_of_failure"
+              ],
+              "properties": {
+                "independent_live_paths": {
+                  "$ref": "#/$defs/nonnegative_integer"
+                },
+                "independent_paths_with_stored_energy": {
+                  "$ref": "#/$defs/nonnegative_integer"
+                },
+                "reachable_with_stored_energy": {
+                  "type": "boolean"
+                },
+                "single_points_of_failure": {
+                  "type": "array",
+                  "maxItems": 750,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "element",
+                      "effect"
+                    ],
+                    "properties": {
+                      "element": {
+                        "$ref": "#/$defs/element"
+                      },
+                      "effect": {
+                        "type": "string",
+                        "enum": [
+                          "immediate",
+                          "after_stored_energy"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "time_ms",
+        "event_id",
+        "event_kind",
+        "target",
+        "changes",
+        "before_state_hash",
+        "after_state_hash",
+        "alarms_raised",
+        "alarms_cleared"
+      ],
+      "properties": {
+        "sequence": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "time_ms": {
+          "$ref": "#/$defs/time_ms"
+        },
+        "event_id": {
+          "$ref": "#/$defs/trace_id"
+        },
+        "event_kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "maxLength": 64
+        },
+        "target": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/element"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "element",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "element": {
+                "$ref": "#/$defs/element"
+              },
+              "before": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "after": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "before_state_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "after_state_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "alarms_raised": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "alarms_cleared": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "alarm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "time_ms",
+        "cleared_ms",
+        "clearing_event_id",
+        "severity",
+        "code",
+        "message",
+        "element",
+        "causal_event_ids"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "time_ms": {
+          "$ref": "#/$defs/time_ms"
+        },
+        "cleared_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clearing_event_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/trace_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "element": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/element"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "causal_event_ids": {
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/trace_id"
+          }
+        }
+      }
+    },
+    "battery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initial_energy_mj",
+        "final_energy_mj",
+        "discharged_energy_mj",
+        "low_energy_ms",
+        "depleted_ms"
+      ],
+      "properties": {
+        "initial_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "final_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "discharged_energy_mj": {
+          "$ref": "#/$defs/nonnegative_integer"
+        },
+        "low_energy_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depleted_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "refs",
+        "first_time_ms"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warning"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "refs": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "first_time_ms": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/time_ms"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "formula",
+        "inputs",
+        "summary"
+      ],
+      "properties": {
+        "formula": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "inputs": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    }
+  }
+}

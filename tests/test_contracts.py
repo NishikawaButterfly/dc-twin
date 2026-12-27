@@ -814,7 +814,7 @@ class SchemaTests(unittest.TestCase):
             ),
             (
                 0,
-                "Validated 3 contracts, 3 committed documents, and the results of 1 reference"
+                "Validated 4 contracts, 3 committed documents, and the results of 1 reference"
                 " scenarios.\n",
                 "",
             ),
@@ -1010,6 +1010,19 @@ class SchemaTests(unittest.TestCase):
         self.assertLessEqual(RELEASED_CONTRACTS, set(pinned))
         self.assertEqual(changed_files(ROOT, pinned), [])
 
+    def test_a_contract_is_pinned_or_says_that_it_is_a_draft(self) -> None:
+        # A contract that a release forgot to pin shows here once its title drops the word.
+        pinned = read_json("contracts/FROZEN.json")["sha256"]
+        neither = []
+        for path in sorted((ROOT / "contracts").rglob("*.json")):
+            name = path.relative_to(ROOT).as_posix()
+            if name == "contracts/FROZEN.json" or name in pinned:
+                continue
+            title = read_json(name).get("title")
+            if not (isinstance(title, str) and "draft" in title.lower()):
+                neither.append(name)
+        self.assertEqual(neither, [])
+
     def test_pinned_hashes_hold_for_crlf_line_endings(self) -> None:
         # In a clone with core.autocrlf=true, Git once wrote the schemas with CRLF. It does not
         # write an unchanged file again when .gitattributes comes to ask for LF.
@@ -1132,6 +1145,176 @@ class SchemaTests(unittest.TestCase):
             ):
                 runpy.run_path(str(root / CHECKER), run_name="__main__")
         return raised.exception.code, output.getvalue(), errors.getvalue()
+
+
+RESULT_V2_SCHEMA = "contracts/result/v2/schema.json"
+RESULT_V2_EXAMPLE = "tests/fixtures/result-v2/minimal.result.json"
+# What each version 2 hash leaves out of the result, written out here as version_1_hash is.
+NOT_IN_V2_CONTENT = {"run_id", "computation_hash", "content_hash", "engine_version", "producer"}
+NOT_IN_V2_COMPUTATION = {"run_id", "computation_hash", "producer"}
+# The fields that a version 2 result must have.
+V2_REQUIRED = {
+    "schema_id",
+    "schema_version",
+    "run_id",
+    "computation_hash",
+    "content_hash",
+    "engine_version",
+    "producer",
+    "inputs",
+    "design",
+    "metrics",
+    "timeline",
+    "transitions",
+    "alarms",
+    "explanations",
+}
+
+
+class ResultV2Tests(unittest.TestCase):
+    def example(self) -> dict[str, Any]:
+        example: dict[str, Any] = read_json(RESULT_V2_EXAMPLE)
+        return example
+
+    @needs_jsonschema
+    def test_example_validates_against_the_draft(self) -> None:
+        jsonschema = importlib.import_module("jsonschema")
+        schema = read_json(RESULT_V2_SCHEMA)
+        jsonschema.Draft202012Validator.check_schema(schema)
+        validator = jsonschema.Draft202012Validator(schema)
+        example = self.example()
+        self.assertEqual(example["schema_version"], "2.0.0")
+        self.assertEqual([error.message for error in validator.iter_errors(example)], [])
+        # The example has each block that the draft names, except the topology states.
+        self.assertEqual(set(schema["properties"]) - set(example), {"topology_states"})
+        # The draft is strict: it has no telemetry, and it takes no field that it does not name.
+        for extra in ("telemetry", "snapshot_hash", "note"):
+            errors = [error.message for error in validator.iter_errors({**example, extra: []})]
+            self.assertEqual(len(errors), 1, extra)
+            self.assertIn("Additional properties are not allowed", errors[0])
+        for name in sorted(schema["required"]):
+            missing = {key: value for key, value in example.items() if key != name}
+            self.assertTrue(list(validator.iter_errors(missing)), name)
+
+    def test_draft_requires_its_fields_and_is_strict_at_each_depth(self) -> None:
+        schema = read_json(RESULT_V2_SCHEMA)
+        self.assertEqual(set(schema["required"]), V2_REQUIRED)
+        self.assertEqual(
+            set(schema["$defs"]["producer"]["required"]),
+            {"package", "package_version", "python_version"},
+        )
+        # An object at any depth takes the fields that the draft names for it, and no other.
+        open_objects = []
+        pending: list[tuple[str, Any]] = [("#", schema)]
+        while pending:
+            place, node = pending.pop()
+            if isinstance(node, dict):
+                kind = node.get("type")
+                is_object = kind == "object" or (isinstance(kind, list) and "object" in kind)
+                if is_object and node.get("additionalProperties") is not False:
+                    open_objects.append(place)
+                pending.extend((f"{place}/{key}", value) for key, value in node.items())
+            elif isinstance(node, list):
+                pending.extend((f"{place}/{index}", value) for index, value in enumerate(node))
+        self.assertEqual(open_objects, [])
+
+    def test_v2_hash_rules(self) -> None:
+        results = importlib.import_module("dc_twin.results")
+
+        example = self.example()
+        content = {key: value for key, value in example.items() if key not in NOT_IN_V2_CONTENT}
+        covered = {key: value for key, value in example.items() if key not in NOT_IN_V2_COMPUTATION}
+        content_hash, computation_hash = version_1_hash(content), version_1_hash(covered)
+        self.assertEqual(results.content_hash(example), content_hash)
+        self.assertEqual(results.computation_hash(example), computation_hash)
+        self.assertEqual(example["content_hash"], content_hash)
+        self.assertEqual(example["computation_hash"], computation_hash)
+        self.assertEqual(example["run_id"], f"run-{computation_hash[:16]}")
+        self.assertTrue(results.verify_integrity(example))
+
+        # The content hash covers neither the engine version nor the producer.
+        other_engine = {**example, "engine_version": "9.9.9"}
+        other_producer = {**example, "producer": {**example["producer"], "python_version": "0"}}
+        self.assertEqual(results.content_hash(other_engine), content_hash)
+        self.assertEqual(results.content_hash(other_producer), content_hash)
+        # The computation hash binds the engine version, and it does not cover the producer.
+        self.assertNotEqual(results.computation_hash(other_engine), computation_hash)
+        self.assertEqual(results.computation_hash(other_producer), computation_hash)
+        self.assertTrue(results.verify_integrity(other_producer))
+
+        # An edit of a metric, of the engine version or of a hash or the run ID is detected.
+        metrics = {**example["metrics"], "served_energy_mj": 1}
+        edits: dict[str, dict[str, Any]] = {
+            "metric": {"metrics": metrics},
+            "engine_version": {"engine_version": "9.9.9"},
+            "content_hash": {"content_hash": "0" * 64},
+            "computation_hash": {"computation_hash": "0" * 64},
+            "run_id": {"run_id": "run-0000000000000000"},
+        }
+        for name, edit in edits.items():
+            self.assertFalse(results.verify_integrity({**example, **edit}), name)
+        # So is a metric edited together with the content hash that then fits it.
+        refit = {**example, "metrics": metrics}
+        refit["content_hash"] = results.content_hash(refit)
+        self.assertFalse(results.verify_integrity(refit))
+        # And so is one edited together with the computation hash and the run ID that fit it.
+        refit = {**example, "metrics": metrics}
+        refit["computation_hash"] = results.computation_hash(refit)
+        refit["run_id"] = results.run_id(refit["computation_hash"])
+        self.assertFalse(results.verify_integrity(refit))
+        # A result without its content hash is not verified, also when the other two fit it.
+        without_hash = {key: value for key, value in example.items() if key != "content_hash"}
+        self.assertFalse(results.verify_integrity(without_hash))
+        without_hash["computation_hash"] = results.computation_hash(without_hash)
+        without_hash["run_id"] = results.run_id(without_hash["computation_hash"])
+        self.assertFalse(results.verify_integrity(without_hash))
+
+    def test_v1_rule_recomputes_the_legacy_hashes(self) -> None:
+        results = importlib.import_module("dc_twin.results")
+
+        names = sorted(path.name for path in (ROOT / LEGACY).glob("*.result.json"))
+        self.assertEqual(names, sorted(LEGACY_RESULTS))
+        for name in names:
+            result = read_json(f"{LEGACY}/{name}")
+            covered = {
+                key: value
+                for key, value in result.items()
+                if key not in {"run_id", "computation_hash"}
+            }
+            content = {key: value for key, value in covered.items() if key != "engine_version"}
+            self.assertEqual(result["schema_version"], "1.0.0", name)
+            self.assertNotIn("content_hash", result, name)
+            self.assertEqual(results.computation_hash(result), result["computation_hash"], name)
+            self.assertEqual(results.computation_hash(result), version_1_hash(covered), name)
+            self.assertEqual(results.content_hash(result), version_1_hash(content), name)
+            self.assertTrue(results.verify_integrity(result), name)
+            edited_metric = {**result, "metrics": {**result["metrics"], "served_energy_mj": 1}}
+            self.assertFalse(results.verify_integrity(edited_metric), name)
+            self.assertFalse(results.verify_integrity({**result, "engine_version": "9.9.9"}), name)
+        # A result that the engine writes now has the hashes of the version 1 rule too.
+        written = minimal_result()
+        self.assertEqual(written["schema_version"], "1.0.0")
+        self.assertEqual(results.computation_hash(written), written["computation_hash"])
+        self.assertTrue(results.verify_integrity(written))
+
+    def test_a_value_that_is_not_a_json_object_is_not_verified(self) -> None:
+        results = importlib.import_module("dc_twin.results")
+        example = read_json(RESULT_V2_EXAMPLE)
+        self.assertTrue(results.verify_integrity(example))
+        for value in ([], [example], None, "run-0000000000000000", 5, True):
+            with self.subTest(value=type(value).__name__):
+                self.assertFalse(results.verify_integrity(value))
+
+    def test_a_result_of_an_unknown_version_has_no_hash_rule(self) -> None:
+        results = importlib.import_module("dc_twin.results")
+
+        for version in ("3.0.0", "2.0", None, 2):
+            unknown = {**self.example(), "schema_version": version}
+            self.assertFalse(results.verify_integrity(unknown), version)
+            for rule in (results.content_hash, results.computation_hash):
+                with self.assertRaises(ContractError, msg=version) as raised:
+                    rule(unknown)
+                self.assertEqual(raised.exception.code, "result.unknown_version")
 
 
 if __name__ == "__main__":
