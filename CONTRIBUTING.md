@@ -74,6 +74,8 @@ A new engine version also changes every computation hash and every run ID. The c
 1. Run `python scripts/update_golden.py`, as [described below](#engine-version).
 2. Run `python scripts/rebase_doc_hashes.py`, as [described below](#hashes-links-and-paths-in-the-documents).
 
+[docs/RELEASES.md](docs/RELEASES.md) has the steps of a release and the files that it publishes.
+
 The screenshot in `README.md`, `assets/screenshots/web-explorer.png`, shows the engine version too. Renew it for each release. Between releases it can show an earlier version.
 
 For each release, after those two steps, also name the engine version in the heading "This engine" of the "Changed results" table in `CHANGELOG.md`, and list the hashes of that column in `docs/hash-allowlist.json`. Otherwise `rebase_doc_hashes.py` replaces them when the engine version changes again.

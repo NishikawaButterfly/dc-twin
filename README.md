@@ -66,6 +66,8 @@ dc-twin run examples/synthetic/reference-2n.snapshot.json examples/synthetic/sce
 dc-twin replay examples/synthetic/reference-2n.snapshot.json examples/synthetic/scenarios/composite-failure.scenario.json results/composite.json
 ```
 
+To install a release with the tested version of each package that it needs, see [docs/RELEASES.md](docs/RELEASES.md).
+
 `replay` runs the simulation again and says whether it gives the stored result, or why not: changed inputs, another engine version, an edited result or a determinism defect. The CLI refuses to overwrite an existing result unless you pass `--force`. API routes, error format (RFC 9457 Problem Details), and health endpoints are described in [docs/API.md](docs/API.md).
 
 ## Tests
@@ -77,7 +79,7 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-CI additionally runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, package build and wheel smoke tests, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
+CI additionally runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, a build of the package that is installed in an empty environment and used there, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
 
 ## Limitations
 
