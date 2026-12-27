@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from dc_twin.cli import main
 from dc_twin.engine import simulate
@@ -141,6 +142,9 @@ class ValidateScenarioTests(unittest.TestCase):
                     "computation_hash": result["computation_hash"],
                     "timeline_segments": len(result["timeline"]),
                     "transitions": len(result["transitions"]),
+                    "result_bytes": len(
+                        json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+                    ),
                 },
             },
         )
@@ -181,6 +185,73 @@ class ValidateScenarioTests(unittest.TestCase):
         )
 
         self.assertEqual((code, error["error_code"]), (2, "contract.timeline_limit"))
+
+
+class ResultSizeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.result = Path(directory.name) / "result.json"
+        self.scenario = Path(directory.name) / "scenario.json"
+        self.inputs = [str(EXAMPLES / "reference-2n.snapshot.json"), str(self.scenario)]
+
+    def write_scenario(self, **changes: Any) -> None:
+        scenario = reference_scenario_data("healthy.scenario.json") | changes
+        self.scenario.write_text(json.dumps(scenario), encoding="utf-8")
+
+    def command(self, *arguments: str) -> tuple[int, dict[str, Any]]:
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+        ):
+            code = main([*arguments])
+        return code, json.loads(output.getvalue() or errors.getvalue())
+
+    def test_large_result_is_read_again(self) -> None:
+        self.write_scenario(resolution_ms=120)
+        result = str(self.result)
+        self.assertEqual(self.command("run", *self.inputs, "--output", result)[0], 0)
+        self.assertGreater(self.result.stat().st_size, 20_000_000)
+
+        self.assertEqual(self.command("compare", result, result)[0], 0)
+        code, answer = self.command("replay", *self.inputs, result)
+        self.assertEqual((code, answer.get("verdict")), (0, "reproduced"))
+
+    def test_run_and_the_commands_that_read_its_results_have_one_limit(self) -> None:
+        self.write_scenario(resolution_ms=60_000)
+        result = str(self.result)
+        self.assertEqual(self.command("run", *self.inputs, "--output", result)[0], 0)
+        size = self.result.stat().st_size
+
+        with patch("dc_twin.cli.MAX_RESULT_BYTES", size, create=True):
+            self.assertEqual(self.command("run", *self.inputs, "--output", result, "--force")[0], 0)
+            self.assertEqual(self.command("compare", result, result)[0], 0)
+            self.assertEqual(self.command("replay", *self.inputs, result)[0], 0)
+            code, answer = self.command("validate-scenario", *self.inputs)
+            self.assertEqual((code, answer["dry_run"].get("result_bytes")), (0, size))
+
+        limit = f"{size - 1:,}"
+        with patch("dc_twin.cli.MAX_RESULT_BYTES", size - 1, create=True):
+            for error_code, arguments in (
+                ("contract.payload_too_large", ["compare", result, result]),
+                ("contract.payload_too_large", ["replay", *self.inputs, result]),
+                ("result.size_limit", ["validate-scenario", *self.inputs]),
+                ("result.size_limit", ["run", *self.inputs, "--output", f"{result}.new"]),
+            ):
+                with self.subTest(arguments[0]):
+                    code, error = self.command(*arguments)
+                    self.assertEqual((code, error.get("error_code")), (2, error_code))
+                    self.assertIn(limit, error["detail"])
+            self.assertFalse(Path(f"{result}.new").exists())
+
+    def test_input_that_is_too_large_is_told_its_limit(self) -> None:
+        design = json.dumps(reference_snapshot_data())
+        self.scenario.write_text(design + " " * 1_048_576, encoding="utf-8")
+
+        code, error = self.command("validate-design", str(self.scenario))
+
+        self.assertEqual((code, error["error_code"]), (2, "contract.payload_too_large"))
+        self.assertIn("1,048,576", error["detail"])
 
 
 if __name__ == "__main__":
