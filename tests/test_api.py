@@ -9,6 +9,7 @@ if HAS_API:
     from fastapi.testclient import TestClient
 
     from dc_twin.api import app
+    from dc_twin.storage import MemoryRunStore
 
 
 @unittest.skipUnless(HAS_API, "FastAPI test dependencies are not installed")
@@ -19,6 +20,20 @@ class ApiTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.client_context.__exit__(None, None, None)
+
+    def test_run_whose_id_another_computation_holds_is_refused(self) -> None:
+        run = "/api/v1/reference-scenarios/REF-DC-2N-HEALTHY/runs"
+        result = self.client.post(run).json()
+        earlier = result | {"computation_hash": "0" * 64}
+        app.state.store = MemoryRunStore()
+        app.state.store.save_run(earlier, snapshot={}, scenario={})
+
+        refused = self.client.post(run)
+
+        self.assertEqual(refused.status_code, 500)
+        self.assertEqual(refused.headers["content-type"], "application/problem+json")
+        self.assertEqual(refused.json()["error_code"], "storage.run_id_collision")
+        self.assertEqual(self.client.get(f"/api/v1/runs/{result['run_id']}").json(), earlier)
 
     def test_health_catalog_run_get_replay_and_csv(self) -> None:
         live = self.client.get("/health/live")
