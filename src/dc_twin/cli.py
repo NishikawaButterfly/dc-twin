@@ -13,7 +13,14 @@ from typing import Any
 from dc_twin.canonical import load_path_strict
 from dc_twin.comparison import check_result, compare_results
 from dc_twin.engine import simulate, verify_replay
-from dc_twin.errors import ContractError, DCTwinError, InvariantError, TopologyError
+from dc_twin.errors import (
+    ContractError,
+    DCTwinError,
+    InvariantError,
+    ResourceLimitError,
+    TopologyError,
+)
+from dc_twin.models import Scenario, Snapshot
 from dc_twin.validation import parse_scenario, parse_snapshot
 from dc_twin.version import ENGINE_VERSION, __version__
 
@@ -45,9 +52,16 @@ def _parser() -> argparse.ArgumentParser:
     validate_design = subcommands.add_parser("validate-design", help="Validate a v1 design.")
     validate_design.add_argument("design", type=Path)
 
-    validate_scenario = subcommands.add_parser("validate-scenario", help="Validate a v1 scenario.")
+    validate_scenario = subcommands.add_parser(
+        "validate-scenario", help="Validate a v1 scenario and run it without writing a result."
+    )
     validate_scenario.add_argument("design", type=Path)
     validate_scenario.add_argument("scenario", type=Path)
+    validate_scenario.add_argument(
+        "--static-only",
+        action="store_true",
+        help="Check the documents only. The run can still refuse what they pass.",
+    )
 
     run = subcommands.add_parser("run", help="Run a design and scenario.")
     run.add_argument("design", type=Path)
@@ -92,7 +106,12 @@ def _dispatch(arguments: argparse.Namespace) -> int:
         snapshot = parse_snapshot(load_path_strict(arguments.design))
         scenario = parse_scenario(load_path_strict(arguments.scenario), snapshot)
         return _emit(
-            {"valid": True, "scenario_id": scenario.scenario_id, "hash": scenario.source_hash}
+            {
+                "valid": True,
+                "scenario_id": scenario.scenario_id,
+                "hash": scenario.source_hash,
+                "dry_run": None if arguments.static_only else _dry_run(snapshot, scenario),
+            }
         )
     if arguments.command == "run":
         snapshot = parse_snapshot(load_path_strict(arguments.design))
@@ -125,6 +144,16 @@ def _dispatch(arguments: argparse.Namespace) -> int:
     if arguments.command == "serve":
         return _serve(arguments)
     raise InvariantError("cli.unknown_command", "Command dispatch failed.")
+
+
+def _dry_run(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
+    result = simulate(snapshot, scenario)
+    return {
+        "run_id": result["run_id"],
+        "computation_hash": result["computation_hash"],
+        "timeline_segments": len(result["timeline"]),
+        "transitions": len(result["transitions"]),
+    }
 
 
 def _serve(arguments: argparse.Namespace) -> int:
@@ -197,7 +226,7 @@ def _emit_error(error: DCTwinError, *, exit_code: int | None = None) -> int:
         return exit_code
     if isinstance(error, InvariantError):
         return 3
-    if isinstance(error, (ContractError, TopologyError)):
+    if isinstance(error, (ContractError, TopologyError, ResourceLimitError)):
         return 2
     return 1
 
