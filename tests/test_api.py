@@ -108,6 +108,31 @@ class ApiTests(unittest.TestCase):
         self.assertIn("request_id", body)
         self.assertNotIn("traceback", str(body).lower())
 
+    def test_request_that_no_route_takes_is_answered_like_the_other_errors(self) -> None:
+        run = "/api/v1/runs/run-0000000000000000"
+        for method, path, status, allow in (
+            ("GET", f"{run}/replay", 405, "POST"),
+            ("GET", "/api/v1/reference-scenarios/REF-DC-2N-001/runs", 405, "POST"),
+            ("DELETE", run, 405, "GET"),
+            ("POST", "/health/live", 405, "GET"),
+            ("POST", "/app.js", 405, "GET, HEAD"),
+            ("GET", "/api/v1/nothing", 404, None),
+            ("POST", "/api/v1/nothing", 404, None),
+            ("GET", "/nothing.html", 404, None),
+        ):
+            with self.subTest(method=method, path=path):
+                response = self.client.request(method, path)
+
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.headers["content-type"], "application/problem+json")
+                self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+                self.assertEqual(response.headers.get("allow"), allow)
+                body = response.json()
+                code = {404: "api.route_not_found", 405: "api.method_not_allowed"}[status]
+                self.assertEqual((body["status"], body["error_code"]), (status, code))
+                self.assertEqual(body["instance"], path)
+                self.assertEqual(body["request_id"], response.headers["x-request-id"])
+
     def test_static_interface_is_served(self) -> None:
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)

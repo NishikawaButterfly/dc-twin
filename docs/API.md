@@ -198,7 +198,8 @@ Dependency readiness. The memory adapter is immediately ready; the PostgreSQL ad
 
 ## Problem Details
 
-An error response has this shape:
+Every error has this shape, also when no route takes the request: `404 api.route_not_found` for an unknown path, and `405 api.method_not_allowed`, with an `Allow` header, for a method that the path does not take. The exceptions are the `503` of `/health/ready` and a `500` that nothing foresaw.
+
 
 ```json
 {
