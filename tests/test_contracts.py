@@ -814,7 +814,7 @@ class SchemaTests(unittest.TestCase):
             ),
             (
                 0,
-                "Validated 3 contracts, 3 committed documents, and the results of 1 reference"
+                "Validated 4 contracts, 3 committed documents, and the results of 1 reference"
                 " scenarios.\n",
                 "",
             ),

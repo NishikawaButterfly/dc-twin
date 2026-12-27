@@ -1,0 +1,483 @@
+{
+  "schema_id": "dc-twin.simulation-result",
+  "schema_version": "2.0.0",
+  "run_id": "run-56b2e362d7db3044",
+  "computation_hash": "56b2e362d7db3044c50af14fab058377b359a624e247d318dd661389eba1d34a",
+  "content_hash": "7a9c59a1ff71c636056ef4635e93a9ea182dc43e7a16e451169b85850e348c34",
+  "engine_version": "2.0.0-dev.4",
+  "producer": {
+    "package": "dc-twin",
+    "package_version": "0.3.0.dev0",
+    "python_version": "3.13.0"
+  },
+  "inputs": {
+    "snapshot": {
+      "snapshot_id": "minimal",
+      "design_revision": "1",
+      "schema_version": "1.0.0",
+      "hash": "efcc0d6cb88eaa9525cbe8599228130e6c8dca05214bfb43c9337084ea10313d",
+      "source_document_hash": null
+    },
+    "scenario": {
+      "scenario_id": "minimal-scenario",
+      "label": "Synthetic minimal scenario",
+      "schema_version": "1.0.0",
+      "hash": "e320791775366c72074060ed7c48a8ec2fe686c2801faed37e787ba75ad0f8cb",
+      "source_document_hash": null,
+      "horizon_ms": 1000,
+      "resolution_ms": 100
+    }
+  },
+  "design": {
+    "components": [
+      {
+        "id": "source",
+        "label": "Synthetic source",
+        "kind": "utility",
+        "path": "A",
+        "capacity_w": 100,
+        "initial_status": "available"
+      },
+      {
+        "id": "bus",
+        "label": "Synthetic bus",
+        "kind": "switchgear",
+        "path": "A",
+        "capacity_w": 100,
+        "initial_status": "available"
+      },
+      {
+        "id": "load",
+        "label": "Synthetic load",
+        "kind": "load",
+        "path": "shared",
+        "capacity_w": 100,
+        "initial_status": "available",
+        "demand_w": 80,
+        "priority": 1,
+        "service_order": 1
+      }
+    ],
+    "connections": [
+      {
+        "id": "source-bus",
+        "from_component": "source",
+        "to_component": "bus",
+        "capacity_w": 100,
+        "initial_closed": true
+      },
+      {
+        "id": "bus-load",
+        "from_component": "bus",
+        "to_component": "load",
+        "capacity_w": 100,
+        "initial_closed": true
+      }
+    ],
+    "redundancy_groups": [
+      {
+        "id": "n",
+        "mode": "N",
+        "members": [
+          "source"
+        ]
+      }
+    ]
+  },
+  "definitions": {
+    "stranded_capacity_w": "Capacity isolated from unmet load; this is not ordinary spare margin."
+  },
+  "metrics": {
+    "demanded_energy_mj": 80000,
+    "minimum_served_w": 80,
+    "peak_demand_w": 80,
+    "peak_served_w": 80,
+    "peak_stranded_capacity_w": 0,
+    "served_energy_mj": 80000,
+    "service_ratio_ppm": 1000000,
+    "unserved_energy_mj": 0,
+    "shortfall_duration_ms": 0,
+    "load_interruption_count": 0,
+    "loads_interrupted": 0,
+    "loads_never_fully_supplied": 0,
+    "peak_unserved_w": 0,
+    "stored_energy_discharged_mj": 0,
+    "stored_supply_duration_ms": 0,
+    "worst_supply_state": "supplied_from_live_sources",
+    "unserved_load_unavailable_mj": 0,
+    "unserved_initial_shortfall_mj": 0,
+    "unserved_interruption_mj": 0
+  },
+  "loads": {
+    "load": {
+      "demanded_energy_mj": 80000,
+      "served_energy_mj": 80000,
+      "unserved_energy_mj": 0,
+      "unserved_load_unavailable_mj": 0,
+      "unserved_initial_shortfall_mj": 0,
+      "unserved_interruption_mj": 0,
+      "service_ratio_ppm": 1000000,
+      "interruption_count": 0,
+      "interruption_duration_ms": 0,
+      "longest_interruption_ms": 0,
+      "first_interruption_ms": null,
+      "interruption_open_at_end": false,
+      "never_fully_supplied": false,
+      "first_full_supply_ms": 0,
+      "short_at_end": false,
+      "peak_unserved_w": 0
+    }
+  },
+  "criticality": {
+    "unclassified": {
+      "load_count": 1,
+      "demanded_energy_mj": 80000,
+      "served_energy_mj": 80000,
+      "unserved_energy_mj": 0,
+      "unserved_load_unavailable_mj": 0,
+      "unserved_initial_shortfall_mj": 0,
+      "unserved_interruption_mj": 0,
+      "service_ratio_ppm": 1000000,
+      "loads_interrupted": 0,
+      "load_interruption_count": 0,
+      "loads_never_fully_supplied": 0,
+      "longest_interruption_ms": 0,
+      "peak_unserved_w": 0
+    }
+  },
+  "timeline": [
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 100,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 0,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 200,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 100,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 300,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 200,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 400,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 300,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 500,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 400,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 600,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 500,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 700,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 600,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 800,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 700,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 900,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 800,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    },
+    {
+      "battery_energy_mj": {},
+      "causal_event_ids": [
+        "system.initialized"
+      ],
+      "connection_flow_w": {
+        "bus-load": 80,
+        "source-bus": 80
+      },
+      "demand_w": 80,
+      "end_ms": 1000,
+      "served_w": 80,
+      "source_power_w": {
+        "source": 80
+      },
+      "start_ms": 900,
+      "state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "stranded_capacity_w": 0,
+      "unserved_w": 0,
+      "loads": {
+        "load": {
+          "demand_w": 80,
+          "served_w": 80
+        }
+      },
+      "stored_supply_w": 0,
+      "supply_state": "supplied_from_live_sources"
+    }
+  ],
+  "transitions": [
+    {
+      "after_state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "alarms_cleared": [],
+      "alarms_raised": [],
+      "before_state_hash": "4a69ed9afcc0c0fc4ef44c1b3a668c0a2794d5175065a0bcdb45b0312e1202ba",
+      "event_id": "system.initialized",
+      "event_kind": "system_initialization",
+      "sequence": 0,
+      "time_ms": 0,
+      "target": null,
+      "changes": []
+    }
+  ],
+  "alarms": [],
+  "batteries": {},
+  "diagnostics": [
+    {
+      "code": "design.unclassified_loads",
+      "severity": "warning",
+      "message": "1 load has no criticality class.",
+      "refs": [
+        "component:load"
+      ],
+      "first_time_ms": null
+    }
+  ],
+  "explanations": {
+    "peak_stranded_capacity_w": {
+      "formula": "max(min(unserved_w, available_source_capacity_w - used_source_capacity_w))",
+      "inputs": [
+        "snapshot:minimal",
+        "scenario:minimal-scenario"
+      ],
+      "summary": "Capacity isolated from unmet load; this is not ordinary spare margin."
+    },
+    "service_ratio_ppm": {
+      "formula": "round_half_up(served_energy_mj * 1_000_000 / demanded_energy_mj)",
+      "inputs": [
+        "snapshot:minimal",
+        "scenario:minimal-scenario"
+      ],
+      "summary": "Scenario service ratio only; this is not annual availability."
+    },
+    "unserved_energy_mj": {
+      "formula": "sum(unserved_w * segment_duration_ms)",
+      "inputs": [
+        "snapshot:minimal",
+        "scenario:minimal-scenario"
+      ],
+      "summary": "Integrated 0 mJ of unmet modeled demand."
+    }
+  }
+}
