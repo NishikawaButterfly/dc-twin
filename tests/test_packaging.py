@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tomllib
 import unittest
 from importlib.metadata import distribution
 
@@ -27,6 +28,18 @@ class LicenseMetadataTests(unittest.TestCase):
         }
         self.assertEqual(sorted(shipped), ["LICENSE"])
         self.assertEqual(shipped["LICENSE"].read_binary(), (ROOT / "LICENSE").read_bytes())
+
+
+class BuildBackendTests(unittest.TestCase):
+    def test_the_build_group_names_what_the_build_asks_for(self) -> None:
+        # uv.lock records the packages of the build group with their hashes, and the files of
+        # a release are built against that list. A group that named another backend than
+        # [build-system] asks for would leave the backend in use out of the list.
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(
+            project.get("dependency-groups", {}).get("build"),
+            project["build-system"]["requires"],
+        )
 
 
 if __name__ == "__main__":
