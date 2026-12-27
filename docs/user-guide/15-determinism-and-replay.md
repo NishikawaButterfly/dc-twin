@@ -64,27 +64,41 @@ dc-twin compare results/a.json results/b.json
 
 ## Verifying a replay
 
-`replay` recomputes from the inputs and compares against a stored result's
-hash:
+`replay` runs the inputs again and compares the outcome with a stored result:
 
 ```powershell
 dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": true, "replay_run_id": "run-eec3f5e4a5345b79"}
+{"actual_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "content_identical": true, "differences": {}, "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": true, "replay_run_id": "run-eec3f5e4a5345b79", "verdict": "reproduced"}
 ```
 
-Exit code 0. A mismatch exits 5 and reports both hashes:
+Exit code 0. When the stored result is not reproduced, the verdict says why.
+Here the same result is replayed with `feed-loss-2n-at-60001.scenario.json`,
+where the feed is lost one millisecond later:
 
 ```json
-{"actual_computation_hash": "31c0d023a4623fe5169cc99ee2b343d341d0e81287225fdd43c77d29f10090dc", "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": false, "replay_run_id": "run-31c0d023a4623fe5"}
+{"actual_computation_hash": "31c0d023a4623fe5169cc99ee2b343d341d0e81287225fdd43c77d29f10090dc", "content_identical": false, "differences": {"scenario_hash": {"actual": "2bb6ceabba53d9acba1017260387aa490ae30b11616ce650084a8788da2e345d", "expected": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad"}}, "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": false, "replay_run_id": "run-31c0d023a4623fe5", "verdict": "inputs_changed"}
 ```
 
-A `matches: false` is never coerced to success. When the engine that wrote the
-result has the version of the engine that replays it, and the inputs are the
-same, it is evidence of semantic drift and should fail a release gate. When the
-versions differ, the hashes differ too, and the mismatch says nothing more.
+The verdict is the first of these that applies:
+
+| `verdict` | Meaning | Exit code |
+|---|---|---:|
+| `integrity_failure` | The stored result is not the one that its hash and run ID were made from: it was edited after its run | 5 |
+| `inputs_changed` | The design or the scenario is not the one of the stored result | 6 |
+| `engine_version_differs` | Another engine version wrote the stored result, so the hashes cannot match | 6 |
+| `determinism_defect` | The same engine gives another result for the same inputs. This should fail a release gate | 5 |
+| `reproduced` | The run gives the stored result again. Only here is `matches` true | 0 |
+
+`differences` gives the stored and the present value of each input hash and of
+the engine version, when they differ. `content_identical` says whether the two
+results are the same apart from the run ID, the computation hash and the engine
+version. So it tells you whether another engine version moved this result.
+
+The integrity check finds a result that was changed by accident. It does not
+prove who wrote it: anyone can edit a result and compute its hash again.
 
 The API has the same operation at `POST /api/v1/runs/{run_id}/replay`, which
 recomputes the bundled fixture behind a retained run without mutating the
@@ -210,11 +224,12 @@ the feed loss of chapter 5, the 0.2.0 release discharged a UPS that this engine
 leaves full. `CHANGELOG.md` says under "Changed results" which runs of the
 repository moved, and why.
 
-So compare `engine_version` before you compare hashes:
+So compare `engine_version` before you compare hashes. `replay` does:
 
-- **Same version, same input hashes, other computation hash.** With a released
-  version, this is a defect. Report it.
-- **Another version.** The hashes cannot match. `dc-twin compare` still
+- **Same version, same input hashes, other computation hash.** The verdict is
+  `determinism_defect`. With a released version, this is a defect. Report it.
+- **Another version.** The verdict is `engine_version_differs`, and
+  `content_identical` says whether anything else moved. `dc-twin compare` still
   compares the metrics. To verify the old result itself, replay it with the
   version that wrote it.
 

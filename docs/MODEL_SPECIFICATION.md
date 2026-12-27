@@ -208,7 +208,7 @@ Telemetry is a protocol-neutral, SCADA-style point stream deterministically deri
 
 Canonical JSON uses UTF-8, recursively sorted object keys, `,` and `:` separators without optional whitespace, preserved Unicode, and no non-finite values. Snapshot and scenario hashes are SHA-256 digests of their canonical JSON representations.
 
-The computation hash covers the deterministic semantic result, excluding `run_id` and the computation-hash field. It covers `engine_version`, so another engine version gives another hash; [ADR 0003](../adr/0003-engine-version.md) says what else can differ then. Given the same canonical inputs and released engine version, replay must produce the same computation hash. A mismatch is surfaced; it is not silently accepted.
+The computation hash covers the deterministic semantic result, excluding `run_id` and the computation-hash field. It covers `engine_version`, so another engine version gives another hash; [ADR 0003](../adr/0003-engine-version.md) says what else can differ then. Given the same canonical inputs and released engine version, replay must produce the same computation hash. A replay gives a verdict: the result is reproduced, or it is not because the inputs changed, because another engine version wrote it, or because it was edited after its run. When none of these holds, it is a determinism defect.
 
 ## 7. Rejection conditions
 

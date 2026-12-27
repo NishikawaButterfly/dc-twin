@@ -97,10 +97,10 @@ For PostgreSQL deployments:
 1. Establish encrypted, access-controlled logical or physical backups on a documented schedule.
 2. Record the application image, engine version, migration revision, and backup timestamp together.
 3. Test restoration into an isolated environment.
-4. After restore, verify readiness, retrieve a known run, and execute replay against its computation hash.
+4. After restore, verify readiness, retrieve a known run, and replay it. The `verdict` must be `reproduced`.
 5. Keep recovery credentials separate from application credentials.
 
-Replay with the engine version that wrote the run, because another one gives another hash. A computation hash can then reveal post-restore drift; it does not replace a database backup or authenticate the backup's origin.
+Replay with the engine version that wrote the run, because another one gives `engine_version_differs`. An `integrity_failure` says that the restored result is not the one that its hash was made from. A hash does not replace a database backup or authenticate the backup's origin: whoever edits a result can give it a new hash.
 
 ## Observability
 
@@ -114,7 +114,7 @@ Monitor at least:
 - PostgreSQL connection and storage health;
 - container restarts and memory/CPU saturation;
 - run volume and retained database size; and
-- replay mismatches.
+- replays whose `verdict` is not `reproduced`.
 
 Do not log complete snapshots, scenarios, results, database URLs, authorization headers, or exception tracebacks to an untrusted sink. Use structured fields for request ID, error code, route template, engine version, and duration.
 
@@ -134,11 +134,16 @@ Do not erase or recreate the database merely because readiness failed.
 
 Validate the run-ID syntax and deployment instance. In memory mode, the record may have been evicted or lost on restart. In PostgreSQL mode, check the correct environment and retention history. Treat a run ID as a locator, not proof that the record must exist forever.
 
-### Replay reports a mismatch
+### Replay does not reproduce a run
 
-Compare the `engine_version` of the retained result with the one that `/health/live` gives. When they differ, the hashes cannot match: replay with the image that wrote the result, or compare the metrics.
+The `verdict` of the [replay](API.md#verify-deterministic-replay) says what to do:
 
-When they are the same, remove the instance from release promotion, preserve the original result and logs, record engine/package/image versions, and reproduce against the same canonical inputs. Compare contract version, event ordering, integer calculations, dependency changes, and serialization behavior. Do not overwrite the historical result or dismiss the mismatch as rounding.
+- `engine_version_differs`: replay with the image that wrote the result. `content_identical` says whether this engine gives the same content.
+- `inputs_changed`: the bundled snapshot or scenario changed after the run. Replay with an image that has the inputs of the run.
+- `integrity_failure`: the stored result changed after the run. Preserve it, and look for the original in a backup.
+- `determinism_defect`: see below.
+
+For a determinism defect, remove the instance from release promotion, preserve the original result and logs, record engine/package/image versions, and reproduce against the same canonical inputs. Compare contract version, event ordering, integer calculations, dependency changes, and serialization behavior. Do not overwrite the historical result or dismiss the mismatch as rounding.
 
 ### Resource-limit errors increase
 
@@ -151,7 +156,7 @@ Determine whether callers are accidentally using the wrong endpoint or intention
 3. Build and scan the candidate image from a reviewed commit.
 4. Apply migrations in a non-production environment.
 5. Run the reference scenarios and compare exact acceptance metrics.
-6. Replay retained representative runs when the engine version stays the same. When it changes, each replay reports a mismatch: read what the step between the versions can change in [ADR 0003](../adr/0003-engine-version.md), and compare metrics.
+6. Replay retained representative runs. When the engine version stays the same, each verdict must be `reproduced`. When it changes, each verdict is `engine_version_differs`: `content_identical` says whether the result moved, and [ADR 0003](../adr/0003-engine-version.md) says what the step between the versions can change.
 7. Verify API, CSV export, UI, liveness, readiness, and security headers.
 8. Deploy with a rollback window and monitor error and replay signals.
 

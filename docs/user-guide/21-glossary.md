@@ -154,9 +154,10 @@ describes what a path *could* do, not where power actually came from.
 Design intent, not evidence, and the engine never flags a disagreement between
 the two.
 
-**Replay.** Recomputing from the same inputs and comparing computation hashes.
-A mismatch exits 5 and is never coerced to success. It verifies the software,
-not the inputs.
+**Replay.** Running a stored result again and comparing the two. The verdict is
+`reproduced`, or the reason why not: `inputs_changed`, `engine_version_differs`,
+`integrity_failure` or `determinism_defect`. Only `reproduced` exits 0. A replay
+verifies the software, not the inputs.
 
 **Resolution (`resolution_ms`).** How finely the timeline is cut into reported
 segments. Does **not** affect accuracy: events, derived UPS milestones and the

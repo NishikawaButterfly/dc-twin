@@ -339,18 +339,22 @@ current engine build. Usually an engine upgrade.
 
 ### A replay that reports `matches: false`
 
-Exit code 5 from the CLI, or `"matches": false` from the API. Check, in order:
+Exit code 5 or 6 from the CLI, or `"matches": false` from the API. The
+`verdict` says why:
 
-1. **Engine version.** `dc-twin --version`, `GET /health/live` or any result's
-   `engine_version`. Different versions give different hashes, whether or not
-   anything else moved.
-   [Chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
-   says what else can differ.
-2. **The inputs.** Compare `snapshot_hash` and `scenario_hash` against the
-   stored result. A one-character edit to a label moves the hash.
-3. **Neither.** If the version and both input hashes match and the computation
-   hash does not, that is semantic drift. It should fail a release gate. With a
-   released version it is a defect: report it.
+- **`inputs_changed`.** `differences` names `snapshot_hash`, `scenario_hash` or
+  both. A one-character edit to a label moves the hash. Replay with the inputs
+  of the stored result.
+- **`engine_version_differs`.** Different versions give different hashes,
+  whether or not anything else moved: `content_identical` says it for this
+  result.
+  [Chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
+  says what else can differ.
+- **`integrity_failure`.** The stored result was edited after its run. Run the
+  scenario again, or take the result from a backup.
+- **`determinism_defect`.** The inputs and the engine version are the same, and
+  the result is not. It should fail a release gate. With a released version it
+  is a defect: report it.
 
 ## Problems with no error message
 
