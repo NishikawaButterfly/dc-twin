@@ -183,12 +183,11 @@ def run_reference_scenario(scenario_id: str, request: Request) -> dict[str, Any]
         )
     reference_snapshot = catalog.snapshot_for(reference.scenario)
     result = simulate(reference_snapshot.snapshot, reference.scenario)
-    _store(request).save_run(
+    return _store(request).save_run(
         result,
         snapshot=reference_snapshot.raw,
         scenario=reference.raw,
     )
-    return result
 
 
 @app.get("/api/v1/runs/{run_id}", tags=["simulation runs"], response_model=None)
