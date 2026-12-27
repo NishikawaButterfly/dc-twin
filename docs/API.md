@@ -243,5 +243,6 @@ Clients should branch on `status` and `error_code`, log `request_id`, and displa
 - [Electrical Design Snapshot v1](../contracts/electrical-design-snapshot/v1/schema.json)
 - [Scenario v1](../contracts/scenario/v1/schema.json)
 - [Simulation Result v1](../contracts/result/v1/schema.json)
+- [Simulation Result v2](../contracts/result/v2/schema.json), a draft that the API does not serve
 - [Where the version 1 parser and schemas differ](../contracts/ERRATA.md)
 - [Model semantics and limitations](MODEL_SPECIFICATION.md)
