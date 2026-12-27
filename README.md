@@ -85,6 +85,14 @@ The synchronous v1 envelope is bounded before simulation starts: at most 250 com
 
 The model is lossless active power only. There is no voltage, frequency, reactive power, power factor, or efficiency. No short-circuit currents, protection settings, arc flash, harmonics, or transients. No thermal or mechanical behavior, no probabilistic reliability, and no economics. Nothing connects to real equipment (no Modbus or SCADA), and no result implies code compliance, construction suitability, or an Uptime Institute Tier rating. Read [docs/MODEL_SPECIFICATION.md](docs/MODEL_SPECIFICATION.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) before interpreting a result.
 
+The redundancy state of a run (`two_n`, `single_path`, `supported`, `battery_backed`) is evidence about source capacity. It says nothing about independence. Three limits are known:
+
+- Two paths that meet in one element, such as a final bus between both feeds and the load, report `two_n` until that element fails ([#41](https://github.com/NishikawaButterfly/dc-twin/issues/41)). The guide runs that case in [chapter 5](docs/user-guide/05-redundancy.md#what-n-n1-and-2n-mean-here).
+- A path counts only if one of its sources carries the whole demand. Two 500 kW sources on one path and a 1 MW source on the other report `single_path` for a 1 MW load ([#115](https://github.com/NishikawaButterfly/dc-twin/issues/115)).
+- `battery_backed` is also reported when an eligible battery delivers nothing. Two 600 kW sources serve a 1 MW load as `supported`, and as `battery_backed` once an idle UPS is added ([#115](https://github.com/NishikawaButterfly/dc-twin/issues/115)).
+
+[#115](https://github.com/NishikawaButterfly/dc-twin/issues/115) is to replace the state with the supply that a run observed, and to judge redundancy by simulating the failures that test it.
+
 All public data is synthetic. The repository contains no customer topology, site identifiers, operational telemetry, or client-derived ratings, and every sample declares `data_classification: "synthetic"`. See [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
 
 ## Documentation
