@@ -171,6 +171,7 @@ jobs:
       - name: Exercise migration lifecycle
         run: |
           uv run alembic upgrade head
+          uv run alembic check
           uv run pytest tests/test_postgres_integration.py -q
           uv run alembic downgrade base
           uv run alembic upgrade head

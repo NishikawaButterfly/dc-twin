@@ -12,6 +12,10 @@ contract says which fields a hash leaves out:
 
 In both, a hash is the SHA-256 of the canonical JSON of what it covers, and run_id is "run-"
 followed by the first 16 hexadecimal digits of computation_hash.
+
+A result also records the hashes of its snapshot and of its scenario. Version 1 keeps them at the
+top level, as snapshot_hash and scenario_hash. Version 2 keeps them under inputs, as
+inputs.snapshot.hash and inputs.scenario.hash.
 """
 
 from __future__ import annotations
@@ -33,6 +37,11 @@ _NOT_HASHED: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
 }
 # The versions whose results record their content hash.
 _STORES_CONTENT_HASH = frozenset({"2.0.0"})
+# For each schema_version, where a result keeps the hash of its snapshot and of its scenario.
+_INPUT_HASHES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "1.0.0": (("snapshot_hash",), ("scenario_hash",)),
+    "2.0.0": (("inputs", "snapshot", "hash"), ("inputs", "scenario", "hash")),
+}
 
 
 def _rule(result: Mapping[str, Any]) -> tuple[frozenset[str], frozenset[str]]:
@@ -49,6 +58,13 @@ def _hash_without(result: Mapping[str, Any], names: frozenset[str]) -> str:
     return sha256_json({name: value for name, value in result.items() if name not in names})
 
 
+def _at(result: Mapping[str, Any], path: tuple[str, ...]) -> Any:
+    value: Any = result
+    for name in path:
+        value = value[name]
+    return value
+
+
 def computation_hash(result: Mapping[str, Any]) -> str:
     """The computation hash that the result's own version of the contract gives it."""
 
@@ -59,6 +75,14 @@ def content_hash(result: Mapping[str, Any]) -> str:
     """The content hash of the result: it covers neither the engine version nor the producer."""
 
     return _hash_without(result, _rule(result)[1])
+
+
+def input_hashes(result: Mapping[str, Any]) -> tuple[str, str]:
+    """The hash of the snapshot and the hash of the scenario that the result records."""
+
+    _rule(result)
+    snapshot, scenario = _INPUT_HASHES[result["schema_version"]]
+    return str(_at(result, snapshot)), str(_at(result, scenario))
 
 
 def run_id(computation_hash: str) -> str:

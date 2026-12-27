@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from dc_twin.errors import InvariantError
+from dc_twin.results import input_hashes
 from dc_twin.tables import design_snapshots, scenarios, simulation_runs
 
 
@@ -92,8 +93,7 @@ class PostgresRunStore:
         snapshot: Mapping[str, Any],
         scenario: Mapping[str, Any],
     ) -> dict[str, Any]:
-        snapshot_hash = str(result["snapshot_hash"])
-        scenario_hash = str(result["scenario_hash"])
+        snapshot_hash, scenario_hash = input_hashes(result)
         run_id = str(result["run_id"])
         # Each insert waits for a session that is adding the same row, and then leaves that row.
         with self._engine.begin() as connection:
@@ -126,6 +126,7 @@ class PostgresRunStore:
                     snapshot_hash=snapshot_hash,
                     scenario_hash=scenario_hash,
                     engine_version=str(result["engine_version"]),
+                    result_schema_version=str(result["schema_version"]),
                     result=dict(result),
                 )
                 .on_conflict_do_nothing()
