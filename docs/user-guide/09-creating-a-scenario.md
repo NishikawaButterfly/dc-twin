@@ -153,10 +153,10 @@ dc-twin validate-scenario guide-2n.snapshot.json maint-overlap.scenario.json
 ```
 
 ```json
-{"hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
+{"dry_run": {"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "run_id": "run-b92bbdfef063c9e3", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
 ```
 
-The returned hash is the SHA-256 of the canonical scenario JSON, and it appears
+The `hash` is the SHA-256 of the canonical scenario JSON, and it appears
 as `scenario_hash` in every result produced from it.
 
 What validation checks: document shape, field types and ranges, identifier
@@ -165,9 +165,13 @@ components and connections that exist, event kinds matched to target kinds,
 load steps within rating, generator timing rules, contradictory same-timestamp
 events, horizon bounds, and the resource envelope.
 
-What validation does not check: anything that depends on simulated state. The
-paralleling case in chapter 8 validates cleanly and fails at run time. Treat
-`validate-scenario` as a fast syntax and reference check, not as a guarantee.
+Then it runs the scenario, because some faults depend on the state of the run.
+The paralleling case of chapter 8 is one. `dry_run` says what the run gives, and
+no result is written. So `run` accepts what `validate-scenario` accepts, and
+gives that computation hash.
+
+`--static-only` leaves the run out, and `dry_run` is `null` then. It is a fast
+check of the documents, and not a guarantee that they run.
 
 ## The scenario you cannot write
 

@@ -26,8 +26,7 @@ Branch on `error_code`. The families are:
 | `server.*` | `serve` argument problems |
 | `reference.*`, `run.*`, `replay.*` | API lookup and replay failures |
 
-Exit codes are covered in chapter 10. Note that resource-limit rejections exit
-`1` while contract and topology rejections exit `2`.
+Exit codes are covered in chapter 10.
 
 ## Snapshot problems
 
@@ -199,7 +198,7 @@ An event falls outside the horizon. Either move the event or extend
 {"detail": "Scenario would exceed 10000 timeline segments.", "error_code": "contract.timeline_limit"}
 ```
 
-Exit code `1`. Your resolution is too fine for your horizon:
+Your resolution is too fine for your horizon:
 
 ```text
 segments ≈ ceil(horizon_ms / resolution_ms) + event_count + 2 × ups_count
@@ -222,20 +221,13 @@ this before the segment limit.
 
 ## Run-time problems
 
-### `topology.parallel_sources` after validation passed
+`dc-twin validate-scenario` finds these too, because it runs the scenario. With
+`--static-only` it does not.
 
-This is the one that catches people, because it appears *only* at run time:
+### `topology.parallel_sources` (in the scenario)
 
 ```powershell
 dc-twin validate-scenario examples/synthetic/reference-2n.snapshot.json parallel.scenario.json
-```
-
-```json
-{"hash": "abac7aac081d3d3cdf3648887138ff5060da19a652bccf9cd623c29b77374bc2", "scenario_id": "GUIDE-PARALLEL", "valid": true}
-```
-
-```powershell
-dc-twin run examples/synthetic/reference-2n.snapshot.json parallel.scenario.json --output results/parallel.json
 ```
 
 ```json
@@ -246,9 +238,11 @@ A transfer closed a second input at an ATS or STS without opening the first.
 Put the open and the close in the same `atomic_transfer` event — that is the
 correct pattern and chapter 8 shows it.
 
-The general lesson: **`validate-scenario` passing does not guarantee the run
-will complete.** Structural validation cannot see state that only exists
-mid-simulation.
+### `scenario.temporal_precision`
+
+A battery would be empty, or reach its low-energy threshold, between two
+milliseconds. The clock of version 1 has whole milliseconds, so the run stops.
+Change `usable_energy_mj` or the demand so that the energy divides by the power.
 
 ### `output.exists`
 
