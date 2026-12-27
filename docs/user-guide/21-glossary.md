@@ -81,7 +81,7 @@ class supplies as much of the service as it can, and the stored class the rest.
 every result. Hashes are only comparable within one version, and
 [chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
 says what else can differ between two. The runs in this
-guide are from engine version `2.0.0-dev.3`.
+guide are from engine version `2.0.0-dev.4`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is

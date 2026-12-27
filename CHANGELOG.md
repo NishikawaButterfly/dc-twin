@@ -19,11 +19,13 @@ All notable changes are documented here. This project follows [Semantic Versioni
 
 ### Changed
 
-- The engine version is `2.0.0-dev.3`. The allocation change below, and the alarm at `0 ms` under Fixed, changed results for the same inputs and left it at 1.0.0. `2.0.0-dev.1` stands for both, `2.0.0-dev.2` adds the correction of overlapping states (#135) under Fixed, and `2.0.0-dev.3` the correction of the allocation (#108). Since the computation hash covers the engine version, every computation hash and run ID is new. A replay of a stored result of the 1.0.0 engine reports `matches: false`, whether or not anything else in it differs.
+- The engine version is `2.0.0-dev.4`. The allocation change below, and the alarm at `0 ms` under Fixed, changed results for the same inputs and left it at 1.0.0. `2.0.0-dev.1` stands for both, `2.0.0-dev.2` adds the correction of overlapping states (#135) under Fixed, `2.0.0-dev.3` the correction of the allocation (#108), and `2.0.0-dev.4` the one judgement of service at each time (#109). Since the computation hash covers the engine version, every computation hash and run ID is new. A replay of a stored result of the 1.0.0 engine reports `matches: false`, whether or not anything else in it differs.
 - `scripts/check_contracts.py` validates each snapshot, scenario and result file in `docs/`, `examples/` and `tests/`, and the result it computes for each reference scenario, against the JSON Schemas in `contracts/`. Before, it read the schemas only to check that each one was JSON and declared draft 2020-12. It needs `jsonschema`, which the `test` extra now installs.
 - The capacity allocation now treats sources as two classes. Once the power of each load is settled, the live sources (available utilities and running generators) supply as much of it as they can, and the UPS units supply the rest. Every eligible source is now reported in `source_power_w`, including at `0 W` and including in intervals with zero demand. Every closed connection between available components is reported in `connection_flow_w` in the same way.
 - Validation refuses two transfers at one time of which one opens and the other closes the same connection, with `scenario.contradictory_transfers` (#108). Before, the order of the event IDs decided which of the two held.
 - The wheel and sdist metadata declare the license as the SPDX expression `MIT` (`License-Expression`, PEP 639) instead of the full text of `LICENSE` in the deprecated `License` field, and drop the deprecated `License :: OSI Approved :: MIT License` classifier. `LICENSE` is still listed as `License-File` and ships in both archives.
+
+- The `causal_event_ids` of a segment name every transition of the time that opened it, in the order in which they were applied (#109). Before, they named the last one alone.
 
 ### Changed results
 
@@ -37,19 +39,23 @@ These runs of the repository give other content than with the 0.2.0 release. The
 | `REF-DC-N-001`, and `feed-loss-n` in `docs/user-guide/fixtures/` | Timeline | The connections that can carry power after the UPS has emptied are in `connection_flow_w`, at `0 W`. Nothing else moved |
 | `two-feeds` in `tests/fixtures/allocation/`, new in this version | Metrics, timeline, telemetry, explanations | The allocation serves both loads, and not the first alone |
 | `stored-split` in `tests/fixtures/allocation/`, new in this version | Timeline, explanations | The idle connection is reported, and the result says that the split between the two UPS units is not unique |
+| `REF-DC-2N-001`, `REF-DC-2N-GEN-SUCCESS` and `REF-DC-NP1-001` | Timeline | `causal_event_ids` name every transition of the time that opened a segment. Nothing else moved |
 
-The other 9 runs give the same content as with the 0.2.0 release, and one stops with the same error. Four of the five reference scenarios are among the 9, and the metrics of all five are the same. The computation hash of each reference scenario moved:
+The other 6 runs give the same content as with the 0.2.0 release, and one stops with the same error. `REF-DC-2N-HEALTHY` is among the 6, and the metrics of all five reference scenarios are the same. The computation hash of each reference scenario moved:
 
 | Scenario | 1.0.0 engine | This engine |
 |---|---|---|
-| `REF-DC-2N-001` | `71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0` | `fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a` |
-| `REF-DC-2N-GEN-SUCCESS` | `7c384ec1d8819490194ed8f6a34911bf142f0c61fc6f98c23a06a724bca6c666` | `d79c23f5145019b8f234bf3bdf0d1e400a56adc7c7f6ddfbb8a60b0298a5b827` |
-| `REF-DC-2N-HEALTHY` | `1f1e00ac43d257059830ab0ebb1e05c60941edb68ae1111f62cc23484775f7b8` | `fe0628afb452710b160ecf12699d008dbc6140a7b42f2a7e49ab2578e0426da4` |
-| `REF-DC-NP1-001` | `c7be0bbf239dc8b1a99f8a911de55e1a127767233edaea2cb51fd9056858b78f` | `cf73dcd4f80806c6d2db5e18ddfc71af172e8b87be1ecd5e99f4bfc9b60b6dc6` |
-| `REF-DC-N-001` | `ccc58e6ac828e6e06d961eaa7f30455ee2977442a52c0da57b7e6ccfbed7bffb` | `7c2ff6ce71e864dd8e1eef0997b791cc548a6edc0145dea81319af4a901461c2` |
+| `REF-DC-2N-001` | `71c0ef262cfc15d0fd449b53adcbad62c8c51418ab33d211f64031e01c77b5a0` | `08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62` |
+| `REF-DC-2N-GEN-SUCCESS` | `7c384ec1d8819490194ed8f6a34911bf142f0c61fc6f98c23a06a724bca6c666` | `38b5d13c64417c2faf5a17a32e6c682f464c6450d7bda5f3e35e2061b61e359d` |
+| `REF-DC-2N-HEALTHY` | `1f1e00ac43d257059830ab0ebb1e05c60941edb68ae1111f62cc23484775f7b8` | `fa6c55286c34f40fc3d556a7775f89e9c34561c5a89f3db2164810587d9d978f` |
+| `REF-DC-NP1-001` | `c7be0bbf239dc8b1a99f8a911de55e1a127767233edaea2cb51fd9056858b78f` | `f1ce95330fb5c70a6d86832bf2b63cfc1d28ae5074bf8f405f0e652e2b442e37` |
+| `REF-DC-N-001` | `ccc58e6ac828e6e06d961eaa7f30455ee2977442a52c0da57b7e6ccfbed7bffb` | `a967017705ab3ea12f9f71a0e60a855cffe600357c2012029120a6aac46c86c7` |
 
 ### Fixed
 
+- Service is judged once at each time, after all the battery milestones and events of that time (#109). Before, the first state of a run was judged before its events at `0 ms`, and a battery that emptied was judged before an event of the same millisecond, so a critical `load_unserved` could be raised and cleared in one millisecond in which no load lost any energy.
+- All that falls on the horizon is applied (#109). Before, a battery that emptied there hid the events of that time and the other batteries that emptied with it. A scenario with such an event passed validation and stopped with `engine.unconsumed_events`.
+- A run stops with `topology.parallel_sources` when the transfers of one time leave a transfer switch with two closed inputs, and no longer when only a state between two of them has them (#109). So a transfer can be written as one event that closes an input and another of the same time that opens the other.
 - A load is served whenever the network can serve it without taking power from a load before it in the allocation order, whatever the components are called (#108). Before, the allocation fixed the route of each load before it looked at the next one. A route chosen by the order of the IDs could leave a later load without power that another route had left free, and so could a live source that served a load which a UPS could serve. Two components with their names exchanged could give another result.
 - A component that is failed and in maintenance returns to service when both have ended, in either order (#135). Before, each event replaced the one status of the component: a `maintenance_end` put a failed component back in service, a `component_restore` put one back during its maintenance, and the alarm of the other state stayed active. `component_restore` now also clears `generator_start_failed`.
 - Validation refuses a `generator_running` for a generator that is failed by a `component_failure` or in maintenance, with `scenario.invalid_status_transition`, and names the events (#135). Before, the event put the generator in service. The same holds for a generator whose `initial_status` is `failed` or `maintenance`.

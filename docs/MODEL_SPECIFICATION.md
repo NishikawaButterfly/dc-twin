@@ -71,6 +71,8 @@ A scenario has a positive horizon, a positive output resolution no greater than 
 
 This ordering applies independently of JSON array order. Multiple component events targeting the same component at the same timestamp are rejected as contradictory. So are transfers at the same timestamp of which one opens and another closes the same connection, with `scenario.contradictory_transfers`: the order of the event IDs would decide the outcome.
 
+At each time, the engine applies the battery milestones that fall on it and then the events in the order above. The milestones come in the order low energy, depletion, and then by UPS ID. After all of them, and once, it checks that no transfer switch has two closed inputs, solves the capacity flow and judges service (section 5.5). No time passes between the transitions of one time, so a state between two of them is not solved. This also holds at `0 ms`, where `system.initialized` comes first, and at the horizon.
+
 An atomic transfer applies all listed opens and closes as one state transition. The same connection cannot appear in both lists. The event describes a scenario state change; it is not a command to physical equipment.
 
 ### 3.4 Component state
@@ -194,11 +196,11 @@ When demanded energy is zero, the ratio is defined as `1,000,000 ppm`.
 
 ### 5.5 Service alarms
 
-The `load_unserved` alarm reports the modeled service condition rather than any single event. It is evaluated after each transition by comparing total unserved power before and after that transition, and it is raised when unserved power moves from zero to positive and cleared when it returns to zero. A run's first solved state is evaluated against a nominal fully served baseline, so a scenario that is already short at time zero must raise the alarm at `0 ms` against the `system.initialized` transition, with the same code and severity as any later raise. One raise covers a condition until it clears; the alarm carries no magnitude and no duration.
+The `load_unserved` alarm reports the modeled service condition rather than any single event. It is evaluated once at each time at which something happens, by comparing total unserved power before the first transition of that time and after the last. It is raised when unserved power moves from zero to positive and cleared when it returns to zero, and the last transition records the change. So the alarm is active exactly while load is unserved, and is never raised and cleared at one time. At `0 ms` the state before is a nominal fully served baseline, so a scenario that is short after its events at `0 ms` must raise the alarm at `0 ms`, with the same code and severity as any later raise. Without events at `0 ms`, its cause is the `system.initialized` transition. One raise covers a condition until it clears; the alarm carries no magnitude and no duration.
 
 ### 5.6 Traceability and telemetry
 
-Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash. Metric explanations identify formulas, input references, causal event references, and a concise interpretation. The entry `stored_split_not_unique`, described in section 4.2, is present when it applies.
+Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash, and in `causal_event_ids` every transition of the time that opened it. A segment that only the output resolution opened has the ones of the last time at which something happened. Metric explanations identify formulas, input references, causal event references, and a concise interpretation. The entry `stored_split_not_unique`, described in section 4.2, is present when it applies.
 
 Telemetry is a protocol-neutral, SCADA-style point stream deterministically derived from each segment's end state at `time_ms=end_ms`. It is synthetic, carries `quality=synthetic`, and is never evidence that a physical measurement occurred. Version 1 does not implement Modbus registers, packets, polling, device addressing, timestamp uncertainty, or a live SCADA connector.
 

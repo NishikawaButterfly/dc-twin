@@ -163,7 +163,8 @@ no events at all, so there is no authored event to blame. The engine compares
 its first solved state against a nominal fully served baseline, which is why a
 run that is short from the first millisecond raises the alarm at `0 ms` rather
 than staying silent for the whole horizon. The same now applies to chapter 4's
-priority run, which starves a 300 kW load from `0 ms`.
+priority run, which starves a 300 kW load from `0 ms`. When a scenario has events
+at `0 ms`, service is judged after them, and the alarm names the last one.
 
 The clear behaves normally from there. Close chapter 14's reserve cord at
 120,000 ms and the transition at that time carries

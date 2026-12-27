@@ -60,7 +60,7 @@ horizon, a 1 MW dual-cord load, PDU B in maintenance from 30,000 ms to
 > available with 1.2 MW that the model could not route to the load, reported as
 > 1,000,000 W of stranded capacity. The identical utility failure with no
 > maintenance window in progress produced no unserved energy at all
-> (`GUIDE-2N-FEED-LOSS`, computation hash `d427f758…`).
+> (`GUIDE-2N-FEED-LOSS`, computation hash `eec3f5e4…`).
 >
 > The exposure is therefore governed by the relationship between the battery
 > autonomy and the maintenance window duration, both of which are inputs.
@@ -170,8 +170,8 @@ Phrase them like this, and they hold:
 - "In the normal configuration the model reports 400,000 W of stranded
   capacity, indicating source capacity that cannot reach the load before any
   failure occurs."
-- "This result is reproducible: computation hash `348c979c3a6573e5…` on engine
-  2.0.0-dev.3."
+- "This result is reproducible: computation hash `b92bbdfef063c9e3…` on engine
+  2.0.0-dev.4."
 - "The redundancy evidence for this segment is `single_path`, meaning exactly
   one tagged source path could serve the total demand alone in this graph
   state."

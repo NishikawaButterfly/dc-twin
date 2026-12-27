@@ -7,7 +7,7 @@ thing.
 
 Every figure in this chapter came from running
 `python scripts/check_reference_results.py` and the CLI against the bundled
-fixtures at engine version `2.0.0-dev.3`. The hand calculations behind them are in
+fixtures at engine version `2.0.0-dev.4`. The hand calculations behind them are in
 [REFERENCE_SCENARIO.md](../REFERENCE_SCENARIO.md) and
 [REFERENCE_TOPOLOGIES.md](../REFERENCE_TOPOLOGIES.md), written independently of
 the implementation as an acceptance oracle.
@@ -39,11 +39,11 @@ disagree with this table:
 
 | Scenario | `computation_hash` |
 |---|---|
-| `REF-DC-2N-HEALTHY` | `fe0628afb452710b160ecf12699d008dbc6140a7b42f2a7e49ab2578e0426da4` |
-| `REF-DC-2N-GEN-SUCCESS` | `d79c23f5145019b8f234bf3bdf0d1e400a56adc7c7f6ddfbb8a60b0298a5b827` |
-| `REF-DC-2N-001` | `fa07fbbaebbfe5d25a9f1456c6dee697e270e17e07a990e51903282d22a5b72a` |
-| `REF-DC-N-001` | `7c2ff6ce71e864dd8e1eef0997b791cc548a6edc0145dea81319af4a901461c2` |
-| `REF-DC-NP1-001` | `cf73dcd4f80806c6d2db5e18ddfc71af172e8b87be1ecd5e99f4bfc9b60b6dc6` |
+| `REF-DC-2N-HEALTHY` | `fa6c55286c34f40fc3d556a7775f89e9c34561c5a89f3db2164810587d9d978f` |
+| `REF-DC-2N-GEN-SUCCESS` | `38b5d13c64417c2faf5a17a32e6c682f464c6450d7bda5f3e35e2061b61e359d` |
+| `REF-DC-2N-001` | `08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62` |
+| `REF-DC-N-001` | `a967017705ab3ea12f9f71a0e60a855cffe600357c2012029120a6aac46c86c7` |
+| `REF-DC-NP1-001` | `f1ce95330fb5c70a6d86832bf2b63cfc1d28ae5074bf8f405f0e652e2b442e37` |
 
 Every scenario has a 600,000 ms horizon and 1,000 ms resolution.
 
