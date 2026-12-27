@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib.util
 import unittest
 
+from tests.test_replay import written_with
+
 HAS_API = importlib.util.find_spec("fastapi") is not None
 
 if HAS_API:
@@ -66,10 +68,36 @@ class ApiTests(unittest.TestCase):
         replay = self.client.post(f"/api/v1/runs/{run_id}/replay")
         self.assertEqual(replay.status_code, 200)
         self.assertTrue(replay.json()["matches"])
+        self.assertEqual(replay.json()["verdict"], "reproduced")
         export = self.client.get(f"/api/v1/runs/{run_id}/telemetry.csv")
         self.assertEqual(export.status_code, 200)
         self.assertTrue(export.text.startswith("sequence,time_ms,component_id"))
         self.assertIn("attachment", export.headers["content-disposition"])
+
+    def test_replay_of_a_run_of_an_earlier_engine_says_so(self) -> None:
+        run = "/api/v1/reference-scenarios/REF-DC-2N-HEALTHY/runs"
+        result = self.client.post(run).json()
+        stored = written_with(result, engine_version="1.0.0")
+        app.state.store.save_run(stored, snapshot={}, scenario={})
+
+        replay = self.client.post(f"/api/v1/runs/{stored['run_id']}/replay")
+
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(
+            replay.json(),
+            {
+                "run_id": stored["run_id"],
+                "verdict": "engine_version_differs",
+                "matches": False,
+                "content_identical": True,
+                "differences": {
+                    "engine_version": {"expected": "1.0.0", "actual": result["engine_version"]}
+                },
+                "expected_computation_hash": stored["computation_hash"],
+                "actual_computation_hash": result["computation_hash"],
+                "replay_run_id": result["run_id"],
+            },
+        )
 
     def test_problem_details_do_not_expose_stack_traces(self) -> None:
         response = self.client.post("/api/v1/reference-scenarios/not-available/runs")

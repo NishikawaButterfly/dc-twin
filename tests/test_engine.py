@@ -142,8 +142,7 @@ class ReferenceEngineTests(unittest.TestCase):
             key: value for key, value in first.items() if key not in {"run_id", "computation_hash"}
         }
         self.assertEqual(first["computation_hash"], sha256_json(semantic))
-        verification = verify_replay(self.snapshot, scenario, str(first["computation_hash"]))
-        self.assertTrue(verification["matches"])
+        self.assertEqual(verify_replay(self.snapshot, scenario, first)["verdict"], "reproduced")
 
     def test_runtime_source_paralleling_is_rejected(self) -> None:
         data = reference_scenario_data("healthy.scenario.json")
