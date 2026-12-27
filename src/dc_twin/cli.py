@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from dc_twin.canonical import load_path_strict
+from dc_twin.comparison import check_result, compare_results
 from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import ContractError, DCTwinError, InvariantError, TopologyError
 from dc_twin.validation import parse_scenario, parse_snapshot
@@ -61,7 +62,7 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("scenario", type=Path)
     replay.add_argument("expected_result", type=Path)
 
-    compare = subcommands.add_parser("compare", help="Compare deterministic result metrics.")
+    compare = subcommands.add_parser("compare", help="Say what differs between two results.")
     compare.add_argument("left", type=Path)
     compare.add_argument("right", type=Path)
 
@@ -118,9 +119,9 @@ def _dispatch(arguments: argparse.Namespace) -> int:
         _emit(verification)
         return _REPLAY_EXIT_CODES[verification["verdict"]]
     if arguments.command == "compare":
-        left = _result(load_path_strict(arguments.left, max_bytes=20_000_000), "left")
-        right = _result(load_path_strict(arguments.right, max_bytes=20_000_000), "right")
-        return _emit(_compare(left, right))
+        left = check_result(load_path_strict(arguments.left, max_bytes=20_000_000), "left")
+        right = check_result(load_path_strict(arguments.right, max_bytes=20_000_000), "right")
+        return _emit(compare_results(left, right))
     if arguments.command == "serve":
         return _serve(arguments)
     raise InvariantError("cli.unknown_command", "Command dispatch failed.")
@@ -145,34 +146,6 @@ def _serve(arguments: argparse.Namespace) -> int:
         server_header=False,
     )
     return 0
-
-
-def _result(value: Any, label: str) -> dict[str, Any]:
-    if not isinstance(value, dict) or not isinstance(value.get("metrics"), dict):
-        raise ContractError("result.invalid", f"The {label} result has no metrics object.")
-    return dict(value)
-
-
-def _compare(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
-    metric_keys = sorted(set(left["metrics"]) | set(right["metrics"]))
-    comparison = {
-        "left_run_id": left.get("run_id"),
-        "right_run_id": right.get("run_id"),
-        "same_computation": left.get("computation_hash") == right.get("computation_hash"),
-        "metric_differences": {
-            key: {"left": left["metrics"].get(key), "right": right["metrics"].get(key)}
-            for key in metric_keys
-            if left["metrics"].get(key) != right["metrics"].get(key)
-        },
-    }
-    # The IDs of the UPS units can be the reason for a difference then.
-    sides = [
-        side
-        for side, result in (("left", left), ("right", right))
-        if isinstance(explanations := result.get("explanations"), dict)
-        and "stored_split_not_unique" in explanations
-    ]
-    return comparison | ({"stored_split_not_unique": sides} if sides else {})
 
 
 def _atomic_write_json(path: Path, value: Any, *, force: bool) -> None:

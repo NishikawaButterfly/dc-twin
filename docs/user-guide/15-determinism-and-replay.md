@@ -143,11 +143,13 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false}
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
-important thing to understand about the hash.
+important thing to understand about the hash. The rest of the answer says why:
+the timeline has 300 segments and not 600, and no state differs
+([chapter 16](16-comparing-scenarios.md#two-runs-that-agree-on-every-metric)).
 
 ## What the hash covers, and what that means for you
 
@@ -229,9 +231,9 @@ So compare `engine_version` before you compare hashes. `replay` does:
 - **Same version, same input hashes, other computation hash.** The verdict is
   `determinism_defect`. With a released version, this is a defect. Report it.
 - **Another version.** The verdict is `engine_version_differs`, and
-  `content_identical` says whether anything else moved. `dc-twin compare` still
-  compares the metrics. To verify the old result itself, replay it with the
-  version that wrote it.
+  `content_identical` says whether anything else moved. `dc-twin compare` says
+  what. To verify the old result itself, replay it with the version that wrote
+  it.
 
 The rules follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [ADR 0003](../../adr/0003-engine-version.md) has them in full, with the check
