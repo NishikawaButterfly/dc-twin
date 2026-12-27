@@ -1,4 +1,14 @@
-"use strict";
+import {
+  FALLBACK_LANGUAGE,
+  LANGUAGES,
+  chooseLanguage,
+  createTranslator,
+  humanizeCode,
+  isolated,
+  piecesOf,
+  readStoredLanguage,
+  storeLanguage,
+} from "./i18n.js";
 
 const API = Object.freeze({
   scenarios: "/api/v1/reference-scenarios",
@@ -8,18 +18,41 @@ const API = Object.freeze({
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
+const SEPARATOR = " · ";
+// The name of a downloaded file when the result has no run ID.
+const UNNAMED_RUN = "not-reported";
+// The codes that the page has written as names of designs, whatever their case.
+const DESIGN_CODES = ["two_n", "n_plus_one", "n"];
+// The order of the milestones of a comparison at one time, and the place in it of a milestone
+// without a component. Both are as they were when the page sorted its English labels.
+const MILESTONE_ORDER = ["restoration", "depletion", "low_energy"];
+const UNNAMED_COMPONENT_ORDER = "System";
 
 const state = {
   scenarios: [],
+  catalogLoaded: false,
   result: null,
   normalizedResult: null,
   resultScenarioId: "",
   timelineIndex: 0,
   comparison: null,
   busy: false,
+  status: null,
+  languageUnavailable: false,
 };
 
+// The sentences of each language file that was fetched, and the ones in use.
+const languageFiles = new Map();
+// The one sentence that the script holds: without the English file no entry can be read.
+const TEXT_UNAVAILABLE = "The text of the page could not be loaded. Reload the page.";
+let english = {};
+let translator = createTranslator(FALLBACK_LANGUAGE, {}, {});
+let languageRequests = 0;
+
 const elements = {
+  languageSelect: document.querySelector("#language-select"),
+  languageNote: document.querySelector("#language-note"),
+  description: document.querySelector('meta[name="description"]'),
   scenarioSelect: document.querySelector("#scenario-select"),
   scenarioDescription: document.querySelector("#scenario-description"),
   refreshButton: document.querySelector("#refresh-button"),
@@ -59,7 +92,6 @@ const elements = {
   timelineOutput: document.querySelector("#timeline-output"),
   timelineState: document.querySelector("#timeline-state"),
   topologyDiagram: document.querySelector("#topology-diagram"),
-  topologyDescription: document.querySelector("#topology-svg-description"),
   topologyStatus: document.querySelector("#topology-status"),
   loadChart: document.querySelector("#load-chart"),
   servedBar: document.querySelector("#served-bar"),
@@ -146,14 +178,148 @@ function arrayFrom(records, keys) {
   return [];
 }
 
+// ---------------------------------------------------------------------------------------------
+// Sentences. Each one comes from the language file, by the name of its entry.
+// ---------------------------------------------------------------------------------------------
+
+function t(key, values) {
+  return translator.t(key, values);
+}
+
+// A sentence of the page that is drawn again when the language changes. A value can be a
+// function, for a part that has a translation of its own.
+function own(key, values = {}) {
+  return { key, values };
+}
+
+function counted(key, count, values = {}) {
+  return { key, count, values };
+}
+
+// A text that the server, the data or the browser wrote. It is shown as it was received.
+function received(text, language = null) {
+  return { received: text, language };
+}
+
+function textOf(message) {
+  const values = {};
+  for (const [name, value] of Object.entries(message.values)) {
+    values[name] = typeof value === "function" ? value() : value;
+  }
+  return message.count === undefined
+    ? t(message.key, values)
+    : translator.plural(message.key, message.count, values);
+}
+
+function showOwn(element, text) {
+  element.textContent = text;
+}
+
+// The direction of a received text follows its first letter, whatever the page has.
+function receivedText(text, language = null) {
+  const span = document.createElement("span");
+  span.dir = "auto";
+  if (language) {
+    span.lang = language;
+  }
+  span.textContent = text;
+  return span;
+}
+
+function showReceived(element, text, language = null) {
+  element.replaceChildren(receivedText(text, language));
+}
+
+// An identifier inside a sentence keeps its own direction.
+function identifier(text) {
+  const element = document.createElement("bdi");
+  element.textContent = text;
+  return element;
+}
+
+// The answer of the server when it refuses: its status and its sentence, as it wrote them.
+function showRefusal(element, refusal) {
+  const line = `${refusal.status} ${refusal.statusText}`;
+  if (refusal.detail !== null) {
+    showReceived(element, `${line}: ${refusal.detail}`, refusal.fromApi ? "en" : null);
+    return;
+  }
+  const status = identifier(line);
+  status.lang = "en";
+  element.replaceChildren(status, `: ${t("error.api.response")}`);
+}
+
+function showMessage(element, message) {
+  if (message.refusal !== undefined) {
+    showRefusal(element, message.refusal);
+  } else if (message.received !== undefined) {
+    showReceived(element, message.received, message.language);
+  } else {
+    showOwn(element, textOf(message));
+  }
+}
+
+// A sentence that holds code: the entry has a placeholder where each piece of code stands.
+function showWithCode(element, template, pairs) {
+  const codes = Object.fromEntries(pairs.split(/\s+/).map((pair) => pair.split(":")));
+  const nodes = piecesOf(template).map((piece) => {
+    if (piece.name === undefined) {
+      return piece.text;
+    }
+    const code = document.createElement("code");
+    code.dir = "ltr";
+    code.textContent = codes[piece.name] ?? `{${piece.name}}`;
+    return code;
+  });
+  element.replaceChildren(...nodes);
+}
+
+// A code of the API reads through the language file, and as its own words without an entry.
+function codeText(value, fallback) {
+  const text = asText(value);
+  if (!text) {
+    return fallback;
+  }
+  if (translator.has(`code.${text}`)) {
+    return t(`code.${text}`);
+  }
+  const lowered = text.toLowerCase();
+  if (DESIGN_CODES.includes(lowered) && translator.has(`code.${lowered}`)) {
+    return t(`code.${lowered}`);
+  }
+  return humanizeCode(text);
+}
+
+// The redundancy that the catalog names for a scenario. Without an entry, the code as it is.
+function catalogRedundancyText(code) {
+  if (!code) {
+    return t("value.not_reported");
+  }
+  return translator.has(`catalog.redundancy.${code}`) ? t(`catalog.redundancy.${code}`) : code;
+}
+
+function hasOwnName(scenario) {
+  return !translator.has(`scenario.${scenario.scenarioId}.name`);
+}
+
+// The scenarios of the package are named in the language file. Another one shows its own text.
+function nameOf(scenario) {
+  return hasOwnName(scenario) ? scenario.name : t(`scenario.${scenario.scenarioId}.name`);
+}
+
+function descriptionOf(scenario) {
+  const key = `scenario.${scenario.scenarioId}.description`;
+  if (translator.has(key)) {
+    return t(key);
+  }
+  return scenario.description || t("scenario.description.default");
+}
+
 function formatDecimal(value, maximumFractionDigits = 2) {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return "—";
   }
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits,
-    minimumFractionDigits: 0,
-  }).format(value);
+  return translator.number(value, { maximumFractionDigits, minimumFractionDigits: 0 });
 }
 
 function formatEnergy(value) {
@@ -168,8 +334,9 @@ function formatPercent(value) {
   if (value === null) {
     return "—";
   }
-  const percent = value >= 0 && value <= 1 ? value * 100 : value;
-  return `${formatDecimal(percent, 2)}%`;
+  // The language places the sign: German and Spanish put a space before it.
+  const ratio = value >= 0 && value <= 1 ? value : value / 100;
+  return translator.number(ratio, { style: "percent", maximumFractionDigits: 2 });
 }
 
 function energyKwhFrom(records, kwhKeys, milliJouleKeys) {
@@ -210,7 +377,7 @@ function formatTime(value) {
     return `T+${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   const text = asText(value);
-  return text ? text.slice(0, 80) : "Time not reported";
+  return text ? text.slice(0, 80) : t("time.not_reported");
 }
 
 function safeFilename(value, fallback) {
@@ -222,42 +389,32 @@ function safeFilename(value, fallback) {
   return safe || fallback;
 }
 
-const ENUM_DISPLAY_OVERRIDES = {
-  two_n: "2N",
-  n_plus_one: "N+1",
-  n: "N",
-};
-
-function formatEnumLabel(value, fallback = "Not reported") {
-  const text = asText(value);
-  if (!text) {
-    return fallback;
-  }
-  const override = ENUM_DISPLAY_OVERRIDES[text.toLowerCase()];
-  if (override) {
-    return override;
-  }
-  const spaced = text.replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-  return `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
-}
-
 function setText(element, value, fallback = "—") {
   element.textContent = asText(value, fallback);
 }
 
-function setStatus(kind, title, detail) {
-  const kinds = {
-    loading: { className: "status-loading", symbol: "…" },
-    success: { className: "status-success", symbol: "✓" },
-    warning: { className: "status-warning", symbol: "!" },
-    error: { className: "status-error", symbol: "×" },
-    idle: { className: "", symbol: "—" },
-  };
-  const selected = kinds[kind] || kinds.idle;
+const STATUS_KINDS = {
+  loading: { className: "status-loading", symbol: "…" },
+  success: { className: "status-success", symbol: "✓" },
+  warning: { className: "status-warning", symbol: "!" },
+  error: { className: "status-error", symbol: "×" },
+  idle: { className: "", symbol: "—" },
+};
+
+function renderStatus() {
+  if (!state.status) {
+    return;
+  }
+  const selected = STATUS_KINDS[state.status.kind] || STATUS_KINDS.idle;
   elements.statusPanel.className = `status-panel ${selected.className}`.trim();
   elements.statusSymbol.textContent = selected.symbol;
-  elements.statusTitle.textContent = title;
-  elements.statusDetail.textContent = detail;
+  showMessage(elements.statusTitle, state.status.title);
+  showMessage(elements.statusDetail, state.status.detail);
+}
+
+function setStatus(kind, title, detail) {
+  state.status = { kind, title, detail };
+  renderStatus();
 }
 
 function setBusy(busy) {
@@ -277,6 +434,33 @@ function setBusy(busy) {
   elements.compareButton.setAttribute("aria-busy", String(busy));
 }
 
+// A sentence of the page as the reason of a failure, by the name of its entry.
+class PageError extends Error {
+  constructor(key) {
+    super(key);
+    this.key = key;
+  }
+}
+
+// An answer with an error status. The detail is null when the answer has no sentence, and
+// the sentence is known to be English when it is in a document of the API.
+class Refusal extends Error {
+  constructor(status, statusText, detail, fromApi) {
+    super(`${status} ${statusText}`);
+    this.status = status;
+    this.statusText = statusText;
+    this.detail = detail;
+    this.fromApi = fromApi;
+  }
+}
+
+// An answer in JSON: `application/json`, or a type that ends in `+json`, as the problem
+// document of an error answer has.
+function isJsonType(contentType) {
+  return /^application\/(?:[\w.-]+\+)?json(?:\s*;|$)/i.test(contentType.trim());
+}
+
+// The sentence of the server in an error answer, or null when it gave none.
 function summarizeApiDetail(value) {
   if (typeof value === "string") {
     return value.slice(0, 300);
@@ -288,9 +472,22 @@ function summarizeApiDetail(value) {
     return messages.join("; ").slice(0, 300);
   }
   if (isRecord(value)) {
-    return asText(value.message || value.error, "The API returned an error response.").slice(0, 300);
+    const text = asText(value.message || value.error);
+    return text ? text.slice(0, 300) : null;
   }
-  return "The API returned an error response.";
+  return null;
+}
+
+// What a failure shows under its heading: the answer of the server, a sentence of the page, or
+// the words of the browser.
+function reasonOf(error, fallbackKey) {
+  if (error instanceof Refusal) {
+    return { refusal: error };
+  }
+  if (error instanceof PageError) {
+    return own(error.key);
+  }
+  return error instanceof Error ? received(error.message) : own(fallbackKey);
 }
 
 async function requestJson(url, options = {}) {
@@ -307,23 +504,26 @@ async function requestJson(url, options = {}) {
     });
 
     const contentType = response.headers.get("content-type") || "";
-    const payload = contentType.includes("application/json")
-      ? await response.json()
-      : await response.text();
+    const payload = isJsonType(contentType) ? await response.json() : await response.text();
 
     if (!response.ok) {
       const detail = isRecord(payload)
         ? firstDefined(payload.detail, payload.error, payload.message)
         : payload;
-      throw new Error(`${response.status} ${response.statusText}: ${summarizeApiDetail(detail)}`);
+      throw new Refusal(
+        response.status,
+        response.statusText,
+        summarizeApiDetail(detail),
+        isRecord(payload),
+      );
     }
     if (!isRecord(payload) && !Array.isArray(payload)) {
-      throw new Error("The API response was not structured JSON.");
+      throw new PageError("error.api.not_json");
     }
     return payload;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("The API request timed out after 20 seconds.");
+      throw new PageError("error.api.timeout");
     }
     throw error;
   } finally {
@@ -343,10 +543,7 @@ function normalizeScenario(raw, index) {
     raw,
     scenarioId,
     name: asText(firstDefined(raw.name, raw.title, raw.label), scenarioId),
-    description: asText(
-      firstDefined(raw.description, raw.summary),
-      "Synthetic deterministic reference scenario.",
-    ),
+    description: asText(firstDefined(raw.description, raw.summary)),
     redundancy: asText(
       firstDefined(
         raw.modeled_redundancy,
@@ -354,7 +551,6 @@ function normalizeScenario(raw, index) {
         raw.redundancy,
         raw.architecture,
       ),
-      "Not reported",
     ),
     durationSeconds:
       asNumber(firstDefined(raw.duration_seconds, raw.duration_s)) ??
@@ -380,7 +576,7 @@ function fillScenarioSelect(select, selectedId, placeholder = "") {
   if (state.scenarios.length === 0) {
     const option = document.createElement("option");
     option.value = "";
-    option.textContent = "No reference scenarios available";
+    option.textContent = t("scenario.none");
     select.append(option);
     return;
   }
@@ -394,7 +590,12 @@ function fillScenarioSelect(select, selectedId, placeholder = "") {
   for (const scenario of state.scenarios) {
     const option = document.createElement("option");
     option.value = scenario.scenarioId;
-    option.textContent = `${scenario.name} · ${scenario.redundancy}`;
+    option.textContent = [nameOf(scenario), catalogRedundancyText(scenario.redundancy)].join(
+      SEPARATOR,
+    );
+    if (hasOwnName(scenario)) {
+      option.dir = "auto";
+    }
     select.append(option);
   }
   if (state.scenarios.some((scenario) => scenario.scenarioId === selectedId)) {
@@ -404,8 +605,16 @@ function fillScenarioSelect(select, selectedId, placeholder = "") {
 
 function renderScenarioOptions(selectedId = "") {
   fillScenarioSelect(elements.scenarioSelect, selectedId);
-  fillScenarioSelect(elements.compareSelectA, elements.compareSelectA.value, "Select scenario A");
-  fillScenarioSelect(elements.compareSelectB, elements.compareSelectB.value, "Select scenario B");
+  fillScenarioSelect(
+    elements.compareSelectA,
+    elements.compareSelectA.value,
+    t("compare.a.placeholder"),
+  );
+  fillScenarioSelect(
+    elements.compareSelectB,
+    elements.compareSelectB.value,
+    t("compare.b.placeholder"),
+  );
   updateScenarioDescription();
 }
 
@@ -420,16 +629,21 @@ function selectedScenario() {
 function updateScenarioDescription() {
   const scenario = selectedScenario();
   if (!scenario) {
-    elements.scenarioDescription.textContent =
-      "No runnable synthetic reference scenario is currently available.";
+    elements.scenarioDescription.textContent = t("scenario.unavailable");
     return;
   }
-  const details = [scenario.description];
+  const details = [descriptionOf(scenario)];
   if (scenario.durationSeconds !== null) {
-    details.push(`Duration ${formatTime(scenario.durationSeconds).replace("T+", "")}.`);
+    details.push(
+      t("scenario.duration", { duration: formatTime(scenario.durationSeconds).replace("T+", "") }),
+    );
   }
   if (scenario.eventCount !== null) {
-    details.push(`${formatDecimal(scenario.eventCount, 0)} modeled events.`);
+    details.push(
+      translator.plural("scenario.events", scenario.eventCount, {
+        count: formatDecimal(scenario.eventCount, 0),
+      }),
+    );
   }
   elements.scenarioDescription.textContent = details.join(" ");
 }
@@ -437,34 +651,40 @@ function updateScenarioDescription() {
 async function loadScenarios() {
   const previousSelection = elements.scenarioSelect.value;
   setBusy(true);
-  setStatus("loading", "Loading scenario catalog", "Connecting to the read-only simulation API.");
+  setStatus(
+    "loading",
+    own("status.catalog.loading.title"),
+    own("status.catalog.loading.detail"),
+  );
   try {
     const payload = await requestJson(API.scenarios);
     state.scenarios = scenarioListFrom(payload)
       .map(normalizeScenario)
       .filter((scenario) => scenario !== null);
+    state.catalogLoaded = true;
     renderScenarioOptions(previousSelection);
 
     if (state.scenarios.length === 0) {
       setStatus(
         "warning",
-        "No reference scenarios available",
-        "The API responded successfully but returned an empty scenario catalog.",
+        own("status.catalog.empty.title"),
+        own("status.catalog.empty.detail"),
       );
     } else {
       setStatus(
         "success",
-        "Reference catalog ready",
-        `${state.scenarios.length} synthetic scenario${state.scenarios.length === 1 ? "" : "s"} available.`,
+        own("status.catalog.ready.title"),
+        counted("status.catalog.ready.detail", state.scenarios.length),
       );
     }
   } catch (error) {
     state.scenarios = [];
+    state.catalogLoaded = true;
     renderScenarioOptions();
     setStatus(
       "error",
-      "Scenario catalog unavailable",
-      error instanceof Error ? error.message : "The scenario catalog could not be loaded.",
+      own("status.catalog.failed.title"),
+      reasonOf(error, "status.catalog.failed.detail"),
     );
   } finally {
     setBusy(false);
@@ -559,6 +779,7 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
   return {
     raw,
     scenario,
+    catalogScenario: selected || null,
     metrics,
     timeline,
     transitions,
@@ -569,7 +790,7 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
     unservedEnergy,
     serviceRatio,
     interruptionSeconds,
-    redundancy: formatEnumLabel(
+    redundancy: asText(
       valueFrom([scenario, raw, metrics], [
         "modeled_redundancy",
         "redundancy_model",
@@ -577,13 +798,9 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
         "architecture",
         "modeled_redundancy_state",
       ]),
-      selected?.redundancy || "Not reported",
     ),
-    runId: asText(valueFrom([raw], ["run_id", "id"]), "Not reported"),
-    engineVersion: asText(
-      valueFrom([raw], ["engine_version", "model_version", "version"]),
-      "Not reported",
-    ),
+    runId: asText(valueFrom([raw], ["run_id", "id"])),
+    engineVersion: asText(valueFrom([raw], ["engine_version", "model_version", "version"])),
     computationHash: asText(
       valueFrom([raw], ["computation_hash", "result_hash", "output_hash"]),
       "",
@@ -603,15 +820,25 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
   };
 }
 
-function explanationText(normalized, keys, fallback) {
+// The redundancy of a result: its code through the language file, or what the catalog names.
+function redundancyText(result) {
+  return codeText(
+    result.redundancy,
+    catalogRedundancyText(result.catalogScenario?.redundancy || ""),
+  );
+}
+
+// The explanation that the result gives for a metric, as it is, or the sentence of the page.
+function showExplanation(element, normalized, keys, fallbackKey) {
   const value = valueFrom([normalized.explanations], keys);
-  if (isRecord(value)) {
-    return asText(
-      firstDefined(value.summary, value.explanation, value.description, value.formula),
-      fallback,
-    );
+  const text = isRecord(value)
+    ? asText(firstDefined(value.summary, value.explanation, value.description, value.formula))
+    : asText(value);
+  if (text) {
+    showReceived(element, text, "en");
+  } else {
+    showOwn(element, t(fallbackKey));
   }
-  return asText(value, fallback);
 }
 
 function renderMetrics(result) {
@@ -619,29 +846,34 @@ function renderMetrics(result) {
   elements.metricServed.textContent = formatEnergy(result.servedEnergy);
   elements.metricUnserved.textContent = formatEnergy(result.unservedEnergy);
   elements.metricRatio.textContent = formatPercent(result.serviceRatio);
-  elements.metricRedundancy.textContent = result.redundancy;
+  elements.metricRedundancy.textContent = redundancyText(result);
 
-  elements.explainDemanded.textContent = explanationText(
+  showExplanation(
+    elements.explainDemanded,
     result,
     ["demanded_energy_kwh", "demanded_energy_mj", "demanded_energy", "demand"],
-    "Demanded energy is the time integral of synthetic modeled load over this scenario.",
+    "kpi.demanded.explanation",
   );
-  elements.explainServed.textContent = explanationText(
+  showExplanation(
+    elements.explainServed,
     result,
     ["served_energy_kwh", "served_energy_mj", "served_energy", "served"],
-    "Served energy is the time integral of load supplied within modeled path and component capacity constraints.",
+    "kpi.served.explanation",
   );
-  elements.explainUnserved.textContent = explanationText(
+  showExplanation(
+    elements.explainUnserved,
     result,
     ["unserved_energy_kwh", "unserved_energy_mj", "unserved_energy", "unserved"],
-    "Unserved energy is modeled demand that could not be allocated through available capacity paths during an interval.",
+    "kpi.unserved.explanation",
   );
-  elements.explainRatio.textContent = explanationText(
+  showExplanation(
+    elements.explainRatio,
     result,
     ["service_ratio", "service_ratio_ppm", "scenario_service_ratio"],
-    "The scenario service ratio is served energy divided by demanded energy for this run only; it is not an annual availability or SLA metric.",
+    "kpi.ratio.explanation",
   );
-  elements.explainRedundancy.textContent = explanationText(
+  showExplanation(
+    elements.explainRedundancy,
     result,
     [
       "modeled_redundancy",
@@ -649,23 +881,55 @@ function renderMetrics(result) {
       "redundancy_model",
       "redundancy",
     ],
-    "The redundancy state summarizes modeled independent serving paths during this synthetic scenario. It does not certify the physical installation.",
+    "kpi.redundancy.explanation",
   );
 }
 
 function renderProvenance(result) {
-  setText(elements.provenanceRun, result.runId);
-  setText(elements.provenanceEngine, result.engineVersion);
-  setText(elements.provenanceComputation, result.computationHash, "Not reported");
-  setText(elements.provenanceSnapshot, result.snapshotHash, "Not reported");
-  setText(elements.provenanceScenario, result.scenarioHash, "Not reported");
+  const missing = t("value.not_reported");
+  setText(elements.provenanceRun, result.runId, missing);
+  setText(elements.provenanceEngine, result.engineVersion, missing);
+  setText(elements.provenanceComputation, result.computationHash, missing);
+  setText(elements.provenanceSnapshot, result.snapshotHash, missing);
+  setText(elements.provenanceScenario, result.scenarioHash, missing);
 }
 
+// The name of the scenario of a result: the one of the language file, then the one in the
+// result, then the one of the scenario that was run.
 function scenarioName(result) {
+  const scenarioId = asText(valueFrom([result.scenario], ["scenario_id", "id"]));
+  if (scenarioId && translator.has(`scenario.${scenarioId}.name`)) {
+    return t(`scenario.${scenarioId}.name`);
+  }
+  const selected = scenarioById(state.resultScenarioId);
   return asText(
     valueFrom([result.scenario], ["name", "title", "label", "scenario_id", "id"]),
-    selectedScenario()?.name || "Reference scenario",
+    selected ? nameOf(selected) : t("results.scenario.default"),
   );
+}
+
+// Everything that a result shows, drawn again from the result in the language in use.
+function renderResultView() {
+  const result = state.normalizedResult;
+  renderMetrics(result);
+  renderProvenance(result);
+
+  elements.resultSummary.textContent = [
+    scenarioName(result),
+    translator.plural("results.summary.segments", result.timeline.length),
+    t("results.summary.engine", {
+      version: result.engineVersion || t("value.not_reported"),
+    }),
+  ].join(SEPARATOR);
+  elements.downloadCsv.title = result.telemetry.length === 0 ? t("download.csv.empty") : "";
+  renderSelectedTimepoint();
+}
+
+// What the hidden result panels hold before the first run.
+function renderIdleResult() {
+  elements.topologyStatus.textContent = `${stateSymbol("unknown")} ${t("topology.badge.initial")}`;
+  elements.evidenceCount.textContent = translator.plural("evidence.count", 0);
+  elements.upsMinimum.textContent = t("ups.minimum", { value: "—" });
 }
 
 function renderResult(raw) {
@@ -675,11 +939,6 @@ function renderResult(raw) {
   state.resultScenarioId = elements.scenarioSelect.value;
   state.timelineIndex = 0;
 
-  renderMetrics(result);
-  renderProvenance(result);
-
-  const stepLabel = `${result.timeline.length} timeline segment${result.timeline.length === 1 ? "" : "s"}`;
-  elements.resultSummary.textContent = `${scenarioName(result)} · ${stepLabel} · Engine ${result.engineVersion}`;
   elements.timelineSlider.min = "0";
   elements.timelineSlider.max = String(Math.max(0, result.timeline.length - 1));
   elements.timelineSlider.value = "0";
@@ -687,13 +946,11 @@ function renderResult(raw) {
 
   elements.downloadJson.disabled = false;
   elements.downloadCsv.disabled = result.telemetry.length === 0;
-  elements.downloadCsv.title =
-    result.telemetry.length === 0 ? "This result contains no telemetry records." : "";
 
   elements.emptyState.hidden = true;
   elements.comparison.hidden = true;
   elements.results.hidden = false;
-  renderSelectedTimepoint();
+  renderResultView();
 }
 
 async function runScenario({ replay = false } = {}) {
@@ -710,15 +967,15 @@ async function runScenario({ replay = false } = {}) {
   setBusy(true);
   setStatus(
     "loading",
-    replay ? "Replaying deterministic scenario" : "Running deterministic scenario",
-    `${scenario.name} is being evaluated by the simulation API.`,
+    own(replay ? "status.replay.loading.title" : "status.run.loading.title"),
+    own("status.run.loading.detail", { scenario: () => nameOf(scenario) }),
   );
 
   try {
     const payload = await requestJson(API.run(scenario.scenarioId), { method: "POST" });
     const raw = unwrapResult(payload);
     if (!raw) {
-      throw new Error("The run response did not contain a simulation result object.");
+      throw new PageError("error.run.no_result");
     }
     renderResult(raw);
     const replayHash = state.normalizedResult?.computationHash || "";
@@ -727,34 +984,36 @@ async function runScenario({ replay = false } = {}) {
       if (baselineHash && replayHash && baselineHash === replayHash) {
         setStatus(
           "success",
-          "Deterministic replay verified",
-          "The computation hash matches the previous run for this reference scenario.",
+          own("status.replay.verified.title"),
+          own("status.replay.verified.detail"),
         );
       } else if (baselineHash && replayHash) {
         setStatus(
           "warning",
-          "Replay hash mismatch",
-          "The computation hashes differ. Treat the result as non-reproducible until the model or inputs are investigated.",
+          own("status.replay.mismatch.title"),
+          own("status.replay.mismatch.detail"),
         );
       } else {
         setStatus(
           "warning",
-          "Replay completed without hash verification",
-          "The API did not report both computation hashes, so deterministic equality could not be verified.",
+          own("status.replay.unverified.title"),
+          own("status.replay.unverified.detail"),
         );
       }
     } else {
       setStatus(
         "success",
-        "Scenario run complete",
-        `${scenario.name} produced ${state.normalizedResult.timeline.length} timeline segment${state.normalizedResult.timeline.length === 1 ? "" : "s"}.`,
+        own("status.run.complete.title"),
+        counted("status.run.complete.detail", state.normalizedResult.timeline.length, {
+          scenario: () => nameOf(scenario),
+        }),
       );
     }
   } catch (error) {
     setStatus(
       "error",
-      replay ? "Replay failed" : "Scenario run failed",
-      error instanceof Error ? error.message : "The simulation request failed.",
+      own(replay ? "status.replay.failed.title" : "status.run.failed.title"),
+      reasonOf(error, "status.request.failed.detail"),
     );
   } finally {
     setBusy(false);
@@ -833,9 +1092,11 @@ function currentLoadValues(entry) {
   };
 }
 
-function entryNarrative(entry, index, length) {
+// What the selected step says: where it is, and then the words of the result or its state.
+function showEntryNarrative(element, entry, index, length) {
   if (!entry) {
-    return "The API did not return timeline segments for this run.";
+    showOwn(element, t("timeline.no_segments"));
+    return;
   }
   const narrative = asText(
     valueFrom([entry], ["explanation", "description", "message", "state_description"]),
@@ -843,14 +1104,18 @@ function entryNarrative(entry, index, length) {
   const stateLabel = asText(
     valueFrom([entry], ["state", "status", "mode", "redundancy_state"]),
   );
-  const prefix = `Step ${index + 1} of ${length} at ${formatTime(timeFromRecord(entry))}.`;
+  const prefix = t("timeline.step", {
+    index: index + 1,
+    total: length,
+    time: formatTime(timeFromRecord(entry)),
+  });
   if (narrative) {
-    return `${prefix} ${narrative}`;
+    element.replaceChildren(`${prefix} `, receivedText(narrative, "en"));
+  } else if (stateLabel) {
+    showOwn(element, `${prefix} ${t("timeline.step.state", { state: codeText(stateLabel, "") })}`);
+  } else {
+    showOwn(element, `${prefix} ${t("timeline.step.unexplained")}`);
   }
-  if (stateLabel) {
-    return `${prefix} Reported modeled state: ${formatEnumLabel(stateLabel)}.`;
-  }
-  return `${prefix} No interval explanation was reported.`;
 }
 
 function renderSelectedTimepoint() {
@@ -861,11 +1126,15 @@ function renderSelectedTimepoint() {
   const timeline = result.timeline;
   const entry = selectedEntry();
   if (timeline.length === 0) {
-    elements.timelineOutput.textContent = "No timeline reported";
+    elements.timelineOutput.textContent = t("timeline.none");
   } else {
-    elements.timelineOutput.textContent = `${formatTime(timeFromRecord(entry))} · Step ${state.timelineIndex + 1}/${timeline.length}`;
+    elements.timelineOutput.textContent = t("timeline.position", {
+      time: formatTime(timeFromRecord(entry)),
+      index: state.timelineIndex + 1,
+      total: timeline.length,
+    });
   }
-  elements.timelineState.textContent = entryNarrative(entry, state.timelineIndex, timeline.length);
+  showEntryNarrative(elements.timelineState, entry, state.timelineIndex, timeline.length);
   renderTopology(entry);
   renderLoadChart(entry);
   renderUps(entry);
@@ -997,9 +1266,17 @@ function pathRecord(entry, pathId) {
   const kind = stateKind(rawState);
   return {
     kind,
-    label: asText(rawState, kind === "unknown" ? "Not reported" : kind),
+    state: asText(rawState, kind === "unknown" ? "" : kind),
     capacity,
   };
+}
+
+// The state of a path in words: an entry of the language file, or the text of the result.
+function pathStateText(code) {
+  if (!code) {
+    return t("value.not_reported");
+  }
+  return translator.has(`path.state.${code}`) ? t(`path.state.${code}`) : code;
 }
 
 function svgElement(name, attributes = {}) {
@@ -1033,6 +1310,26 @@ function stateSymbol(kind) {
   return { available: "✓", constrained: "!", unavailable: "×", unknown: "—" }[kind];
 }
 
+// The type of the line of a box, the smallest it is drawn in, and the room left at each side.
+const NODE_TYPE = 16;
+const NODE_TYPE_FLOOR = 11;
+const NODE_MARGIN = 10;
+
+// A line wider than its box takes smaller type; at the smallest type it is pressed into the
+// width. So a name is never cut, and never meets its symbol or the edge of the box.
+function fitNodeLine(line, room) {
+  let length = line.getComputedTextLength();
+  if (length > room) {
+    const size = Math.max(NODE_TYPE_FLOOR, Math.floor((NODE_TYPE * room) / length));
+    line.setAttribute("font-size", size);
+    length = line.getComputedTextLength();
+  }
+  if (length > room) {
+    line.setAttribute("textLength", room);
+    line.setAttribute("lengthAdjust", "spacingAndGlyphs");
+  }
+}
+
 function drawNode(svg, { x, y, width, height, label, detail, kind }) {
   const group = svgElement("g");
   const title = svgElement("title");
@@ -1048,10 +1345,28 @@ function drawNode(svg, { x, y, width, height, label, detail, kind }) {
       class: `topology-node is-${kind}`,
     }),
   );
-  group.append(svgText(x + 24, y + 27, stateSymbol(kind), "topology-symbol"));
-  group.append(svgText(x + width / 2, y + 31, label, "topology-label"));
+  // One centred line: the symbol, a gap as wide as half the type, and the name.
+  const line = svgElement("text", {
+    x: x + width / 2,
+    y: y + 31,
+    class: "topology-line",
+    "font-size": NODE_TYPE,
+  });
+  const symbol = svgElement("tspan", { class: "topology-symbol" });
+  symbol.textContent = stateSymbol(kind);
+  const name = svgElement("tspan", { class: "topology-label" });
+  // The drawing keeps left to right. A name that reads from right to left is isolated, so
+  // that the letter of its path stands after the word, in the reading order of the name.
+  name.textContent = isolated(label);
+  line.append(symbol, "\u2002", name);
+  group.append(line);
   group.append(svgText(x + width / 2, y + 54, detail.slice(0, 30), "topology-detail"));
   svg.append(group);
+  fitNodeLine(line, width - 2 * NODE_MARGIN);
+}
+
+function sourceDetail(path) {
+  return path.kind === "unknown" ? t("topology.node.unknown") : t(`path.state.${path.kind}`);
 }
 
 function renderTopology(entry) {
@@ -1069,9 +1384,14 @@ function renderTopology(entry) {
 
   elements.topologyDiagram.replaceChildren();
   const title = svgElement("title", { id: "topology-svg-title" });
-  title.textContent = "Modeled electrical capacity paths";
+  title.textContent = t("topology.svg.title");
   const description = svgElement("desc", { id: "topology-svg-description" });
-  description.textContent = `Path A is ${pathA.label}; path B is ${pathB.label}; modeled load is ${stateKind(loadKind)} with ${formatPower(load.served)} served.`;
+  description.textContent = t("topology.svg.description", {
+    a: pathStateText(pathA.state),
+    b: pathStateText(pathB.state),
+    load: t(`path.state.${stateKind(loadKind)}`),
+    served: formatPower(load.served),
+  });
   elements.topologyDiagram.append(title, description);
 
   drawEdge(elements.topologyDiagram, 145, 78, 270, 78, pathA.kind);
@@ -1084,8 +1404,8 @@ function renderTopology(entry) {
     y: 43,
     width: 130,
     height: 70,
-    label: "Source A",
-    detail: pathA.kind === "unknown" ? "State unknown" : pathA.kind,
+    label: t("topology.node.source_a"),
+    detail: sourceDetail(pathA),
     kind: pathA.kind,
   });
   drawNode(elements.topologyDiagram, {
@@ -1093,8 +1413,8 @@ function renderTopology(entry) {
     y: 43,
     width: 180,
     height: 70,
-    label: "Capacity path A",
-    detail: pathA.capacity === null ? pathA.label : formatPower(pathA.capacity),
+    label: t("topology.node.path_a"),
+    detail: pathA.capacity === null ? pathStateText(pathA.state) : formatPower(pathA.capacity),
     kind: pathA.kind,
   });
   drawNode(elements.topologyDiagram, {
@@ -1102,8 +1422,8 @@ function renderTopology(entry) {
     y: 187,
     width: 130,
     height: 70,
-    label: "Source B",
-    detail: pathB.kind === "unknown" ? "State unknown" : pathB.kind,
+    label: t("topology.node.source_b"),
+    detail: sourceDetail(pathB),
     kind: pathB.kind,
   });
   drawNode(elements.topologyDiagram, {
@@ -1111,8 +1431,8 @@ function renderTopology(entry) {
     y: 187,
     width: 180,
     height: 70,
-    label: "Capacity path B",
-    detail: pathB.capacity === null ? pathB.label : formatPower(pathB.capacity),
+    label: t("topology.node.path_b"),
+    detail: pathB.capacity === null ? pathStateText(pathB.state) : formatPower(pathB.capacity),
     kind: pathB.kind,
   });
   drawNode(elements.topologyDiagram, {
@@ -1120,19 +1440,13 @@ function renderTopology(entry) {
     y: 110,
     width: 155,
     height: 80,
-    label: "Critical load",
+    label: t("topology.node.load"),
     detail: `${formatDecimal(load.served)} / ${formatDecimal(load.demanded)} kW`,
     kind: loadKind,
   });
 
-  const labels = {
-    available: "✓ Fully served",
-    constrained: "! Constrained",
-    unavailable: "× Unserved",
-    unknown: "— State unknown",
-  };
   elements.topologyStatus.className = `state-badge state-${loadKind}`;
-  elements.topologyStatus.textContent = labels[loadKind];
+  elements.topologyStatus.textContent = `${stateSymbol(loadKind)} ${t(`topology.badge.${loadKind}`)}`;
 }
 
 function renderLoadChart(entry) {
@@ -1150,7 +1464,11 @@ function renderLoadChart(entry) {
   elements.demandedNow.textContent = formatPower(load.demanded);
   elements.loadChart.setAttribute(
     "aria-label",
-    `Selected interval load: ${formatPower(load.demanded)} demanded, ${formatPower(load.served)} served, and ${formatPower(load.unserved)} unserved.`,
+    t("chart.label", {
+      demanded: formatPower(load.demanded),
+      served: formatPower(load.served),
+      unserved: formatPower(load.unserved),
+    }),
   );
 }
 
@@ -1193,26 +1511,28 @@ function renderUps(entry) {
   const percent = current !== null && scaleMaximum > 0 ? Math.min(100, (current / scaleMaximum) * 100) : 0;
 
   elements.upsNow.textContent = formatEnergy(current);
-  elements.upsMinimum.textContent = `Minimum: ${formatEnergy(result.minimumUpsEnergy ?? observedMinimum)}`;
+  elements.upsMinimum.textContent = t("ups.minimum", {
+    value: formatEnergy(result.minimumUpsEnergy ?? observedMinimum),
+  });
   elements.upsFill.style.width = `${percent}%`;
   elements.upsMeter.setAttribute("aria-valuemin", "0");
   elements.upsMeter.setAttribute("aria-valuemax", String(scaleMaximum));
   elements.upsMeter.setAttribute("aria-valuenow", String(current ?? 0));
   elements.upsMeter.setAttribute(
     "aria-valuetext",
-    current === null ? "UPS energy not reported" : formatEnergy(current),
+    current === null ? t("ups.not_reported") : formatEnergy(current),
   );
 }
 
-function recordStatusClass(status, category) {
-  const kind = stateKind(status);
-  if (kind === "available") {
+function recordStatusClass(status, kind) {
+  const found = stateKind(status);
+  if (found === "available") {
     return "ok";
   }
-  if (kind === "constrained") {
+  if (found === "constrained") {
     return "warning";
   }
-  if (kind === "unavailable") {
+  if (found === "unavailable") {
     return "critical";
   }
   const text = asText(status).toLowerCase();
@@ -1225,43 +1545,36 @@ function recordStatusClass(status, category) {
   if (text.includes("clear") || text.includes("restore")) {
     return "cleared";
   }
-  return category === "Transition" ? "transition" : "info";
+  return kind === "transition" ? "transition" : "info";
 }
 
+// The transitions and the alarms of a result in the order of their times. A field that the
+// result leaves out is empty here, and the table writes the words of the page for it.
 function normalizeEvidence(result) {
   const transitions = result.transitions.map((record, index) => ({
     sequence: index,
-    category: "Transition",
+    kind: "transition",
     time: timeFromRecord(record),
     status: asText(
       valueFrom(
         [record],
         ["event_kind", "event_type", "transition_type", "state", "status", "type"],
       ),
-      "State change",
     ),
     component: asText(
       valueFrom([record], ["component_id", "component", "asset_id", "target_id"]),
-      "System",
     ),
-    message: asText(
-      valueFrom([record], ["description", "explanation", "message", "reason"]),
-      "Modeled state transition.",
-    ),
+    message: asText(valueFrom([record], ["description", "explanation", "message", "reason"])),
   }));
   const alarms = result.alarms.map((record, index) => ({
     sequence: transitions.length + index,
-    category: "Alarm",
+    kind: "alarm",
     time: timeFromRecord(record),
-    status: asText(valueFrom([record], ["severity", "status", "level"]), "Information"),
+    status: asText(valueFrom([record], ["severity", "status", "level"])),
     component: asText(
       valueFrom([record], ["component_id", "component", "asset_id", "source_id"]),
-      "System",
     ),
-    message: asText(
-      valueFrom([record], ["message", "description", "explanation", "code"]),
-      "Modeled alarm.",
-    ),
+    message: asText(valueFrom([record], ["message", "description", "explanation", "code"])),
   }));
   return [...transitions, ...alarms].sort((left, right) => {
     const leftTime = asNumber(left.time);
@@ -1286,6 +1599,13 @@ function appendCell(row, value) {
   return cell;
 }
 
+// A time and a figure are written from left to right in every language.
+function appendValueCell(row, value) {
+  const cell = appendCell(row, value);
+  cell.dir = "ltr";
+  return cell;
+}
+
 function appendRowHeader(row, value) {
   const cell = document.createElement("th");
   cell.setAttribute("scope", "row");
@@ -1298,7 +1618,7 @@ function renderEvidence(result, selectedTimelineEntry) {
   const records = normalizeEvidence(result);
   const selectedTime = asNumber(timeFromRecord(selectedTimelineEntry));
   elements.evidenceBody.replaceChildren();
-  elements.evidenceCount.textContent = `${records.length} record${records.length === 1 ? "" : "s"}`;
+  elements.evidenceCount.textContent = translator.plural("evidence.count", records.length);
   elements.evidenceEmpty.hidden = records.length !== 0;
 
   for (const record of records) {
@@ -1311,15 +1631,23 @@ function renderEvidence(result, selectedTimelineEntry) {
         row.classList.add("is-current");
       }
     }
-    appendCell(row, formatTime(record.time));
-    appendCell(row, record.category);
+    appendValueCell(row, formatTime(record.time));
+    appendCell(row, t(`evidence.category.${record.kind}`));
     const statusCell = appendCell(row, "");
     const badge = document.createElement("span");
-    badge.className = `record-badge record-${recordStatusClass(record.status, record.category)}`;
-    badge.textContent = formatEnumLabel(record.status, "Information");
+    badge.className = `record-badge record-${recordStatusClass(record.status, record.kind)}`;
+    badge.textContent = codeText(record.status, t(`evidence.status.${record.kind}`));
     statusCell.append(badge);
-    appendCell(row, record.component);
-    appendCell(row, record.message);
+    const componentCell = appendCell(row, "");
+    componentCell.append(
+      record.component ? identifier(record.component) : t("evidence.component.system"),
+    );
+    const messageCell = appendCell(row, "");
+    messageCell.append(
+      record.message
+        ? receivedText(record.message, "en")
+        : t(`evidence.message.${record.kind}`),
+    );
     elements.evidenceBody.append(row);
   }
 }
@@ -1387,11 +1715,12 @@ function downloadBlob(content, contentType, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+// The files are the same in every language: their names and their content are not translated.
 function downloadJson() {
   if (!state.result) {
     return;
   }
-  const id = safeFilename(state.normalizedResult?.runId, "simulation-result");
+  const id = safeFilename(state.normalizedResult?.runId, UNNAMED_RUN);
   downloadBlob(`${JSON.stringify(state.result, null, 2)}\n`, "application/json", `${id}.json`);
 }
 
@@ -1400,25 +1729,25 @@ function downloadTelemetry() {
   if (!result || result.telemetry.length === 0) {
     setStatus(
       "warning",
-      "Telemetry unavailable",
-      "This simulation result did not include telemetry records to export.",
+      own("status.telemetry.unavailable.title"),
+      own("status.telemetry.unavailable.detail"),
     );
     return;
   }
-  const id = safeFilename(result.runId, "simulation-telemetry");
+  const id = safeFilename(result.runId, UNNAMED_RUN);
   downloadBlob(telemetryCsv(result.telemetry), "text/csv;charset=utf-8", `${id}-telemetry.csv`);
 }
 
-function milestoneLabel(value) {
+function milestoneCode(value) {
   const text = asText(value).toLowerCase();
   if (text.includes("low_energy") || text.includes("low-energy")) {
-    return "UPS low-energy threshold";
+    return "low_energy";
   }
   if (text.includes("deplet")) {
-    return "UPS depletion";
+    return "depletion";
   }
   if (text.includes("restor")) {
-    return "Restoration";
+    return "restoration";
   }
   return null;
 }
@@ -1434,15 +1763,14 @@ function runMilestones(result) {
   ];
   for (const source of sources) {
     for (const record of source.records) {
-      const label = milestoneLabel(valueFrom([record], source.kindKeys));
-      if (!label) {
+      const code = milestoneCode(valueFrom([record], source.kindKeys));
+      if (!code) {
         continue;
       }
       const component = asText(
         valueFrom([record], ["component_id", "component", "target_id", "asset_id"]),
-        "System",
       );
-      const key = `${label} · ${component}`;
+      const key = JSON.stringify([code, component]);
       const time = asNumber(timeFromRecord(record));
       const existing = milestones.get(key);
       if (existing === undefined || (time !== null && (existing === null || time < existing))) {
@@ -1459,6 +1787,7 @@ function mergedMilestones(resultA, resultB) {
   const keys = [...new Set([...milestonesA.keys(), ...milestonesB.keys()])];
   return keys
     .map((key) => {
+      const [code, component] = JSON.parse(key);
       const timeA = milestonesA.has(key) ? milestonesA.get(key) : undefined;
       const timeB = milestonesB.has(key) ? milestonesB.get(key) : undefined;
       const matches =
@@ -1467,7 +1796,7 @@ function mergedMilestones(resultA, resultB) {
         timeA !== null &&
         timeB !== null &&
         Math.abs(timeA - timeB) < 0.000001;
-      return { key, timeA, timeB, diverges: !matches };
+      return { code, component, timeA, timeB, diverges: !matches };
     })
     .sort((left, right) => {
       const leftTime = Math.min(
@@ -1481,52 +1810,71 @@ function mergedMilestones(resultA, resultB) {
       if (leftTime !== rightTime) {
         return leftTime - rightTime;
       }
-      return left.key.localeCompare(right.key);
+      // The same order in every language: by the kind of milestone, then by the component.
+      const kinds = MILESTONE_ORDER.indexOf(left.code) - MILESTONE_ORDER.indexOf(right.code);
+      return kinds !== 0
+        ? kinds
+        : (left.component || UNNAMED_COMPONENT_ORDER).localeCompare(
+            right.component || UNNAMED_COMPONENT_ORDER,
+          );
     });
 }
 
 function milestoneTimeText(time) {
-  return time === undefined ? "Not reached" : formatTime(time);
+  return time === undefined ? t("comparison.milestone.not_reached") : formatTime(time);
 }
 
-function renderComparison() {
+// The comparison, drawn again from its two results in the language in use.
+function renderComparisonView() {
   const comparison = state.comparison;
-  if (!comparison) {
-    return;
-  }
   const resultA = comparison.a.result;
   const resultB = comparison.b.result;
-  const labelA = `A · ${comparison.a.scenario.name}`;
-  const labelB = `B · ${comparison.b.scenario.name}`;
+  const nameA = nameOf(comparison.a.scenario);
+  const nameB = nameOf(comparison.b.scenario);
+  const labelA = ["A", nameA].join(SEPARATOR);
+  const labelB = ["B", nameB].join(SEPARATOR);
   elements.comparisonMetricsHeadA.textContent = labelA;
   elements.comparisonMetricsHeadB.textContent = labelB;
   elements.comparisonMilestonesHeadA.textContent = labelA;
   elements.comparisonMilestonesHeadB.textContent = labelB;
-  elements.comparisonSummary.textContent = `${comparison.a.scenario.name} versus ${comparison.b.scenario.name} · Two sequential deterministic runs`;
+  elements.comparisonSummary.textContent = t("comparison.summary", { a: nameA, b: nameB });
 
   const metricRows = [
-    ["Demanded energy", formatEnergy(resultA.demandedEnergy), formatEnergy(resultB.demandedEnergy)],
-    ["Served energy", formatEnergy(resultA.servedEnergy), formatEnergy(resultB.servedEnergy)],
-    ["Unserved energy", formatEnergy(resultA.unservedEnergy), formatEnergy(resultB.unservedEnergy)],
     [
-      "Scenario service ratio",
+      t("kpi.demanded.label"),
+      formatEnergy(resultA.demandedEnergy),
+      formatEnergy(resultB.demandedEnergy),
+    ],
+    [t("kpi.served.label"), formatEnergy(resultA.servedEnergy), formatEnergy(resultB.servedEnergy)],
+    [
+      t("kpi.unserved.label"),
+      formatEnergy(resultA.unservedEnergy),
+      formatEnergy(resultB.unservedEnergy),
+    ],
+    [
+      t("kpi.ratio.label"),
       formatPercent(resultA.serviceRatio),
       formatPercent(resultB.serviceRatio),
     ],
-    ["Modeled redundancy state", resultA.redundancy, resultB.redundancy],
+    [t("kpi.redundancy.label"), redundancyText(resultA), redundancyText(resultB), "text"],
     [
-      "Interruption duration",
+      t("comparison.metric.interruption"),
       formatDuration(resultA.interruptionSeconds),
       formatDuration(resultB.interruptionSeconds),
     ],
-    ["Alarms", formatDecimal(resultA.alarms.length, 0), formatDecimal(resultB.alarms.length, 0)],
+    [
+      t("comparison.metric.alarms"),
+      formatDecimal(resultA.alarms.length, 0),
+      formatDecimal(resultB.alarms.length, 0),
+    ],
   ];
   elements.comparisonMetricsBody.replaceChildren();
-  for (const [label, valueA, valueB] of metricRows) {
+  for (const [label, valueA, valueB, kind] of metricRows) {
     const row = document.createElement("tr");
     appendRowHeader(row, label);
-    appendCell(row, valueA);
-    appendCell(row, valueB);
+    const append = kind === "text" ? appendCell : appendValueCell;
+    append(row, valueA);
+    append(row, valueB);
     elements.comparisonMetricsBody.append(row);
   }
 
@@ -1538,17 +1886,31 @@ function renderComparison() {
     if (milestone.diverges) {
       row.classList.add("is-divergent");
     }
-    appendRowHeader(row, milestone.key);
-    appendCell(row, milestoneTimeText(milestone.timeA));
-    appendCell(row, milestoneTimeText(milestone.timeB));
+    const header = appendRowHeader(row, "");
+    header.append(
+      `${t(`comparison.milestone.${milestone.code}`)}${SEPARATOR}`,
+      milestone.component ? identifier(milestone.component) : t("evidence.component.system"),
+    );
+    for (const time of [milestone.timeA, milestone.timeB]) {
+      const append = time === undefined ? appendCell : appendValueCell;
+      append(row, milestoneTimeText(time));
+    }
     const alignmentCell = appendCell(row, "");
     const badge = document.createElement("span");
     badge.className = `record-badge record-${milestone.diverges ? "warning" : "ok"}`;
-    badge.textContent = milestone.diverges ? "Diverges" : "Matches";
+    badge.textContent = t(
+      milestone.diverges ? "comparison.alignment.diverges" : "comparison.alignment.matches",
+    );
     alignmentCell.append(badge);
     elements.comparisonMilestonesBody.append(row);
   }
+}
 
+function renderComparison() {
+  if (!state.comparison) {
+    return;
+  }
+  renderComparisonView();
   elements.emptyState.hidden = true;
   elements.results.hidden = true;
   elements.comparison.hidden = false;
@@ -1558,13 +1920,13 @@ function renderComparison() {
 async function runComparisonScenario(scenario, position) {
   setStatus(
     "loading",
-    "Running scenario comparison",
-    `${scenario.name} is being evaluated by the simulation API (run ${position} of 2).`,
+    own("status.compare.loading.title"),
+    own("status.compare.loading.detail", { scenario: () => nameOf(scenario), position }),
   );
   const payload = await requestJson(API.run(scenario.scenarioId), { method: "POST" });
   const raw = unwrapResult(payload);
   if (!raw) {
-    throw new Error("The run response did not contain a simulation result object.");
+    throw new PageError("error.run.no_result");
   }
   return normalizeResult(raw, scenario);
 }
@@ -1587,14 +1949,17 @@ async function runComparison() {
     renderComparison();
     setStatus(
       "success",
-      "Scenario comparison complete",
-      `${scenarioA.name} and ${scenarioB.name} were evaluated sequentially by the simulation API.`,
+      own("status.compare.complete.title"),
+      own("status.compare.complete.detail", {
+        a: () => nameOf(scenarioA),
+        b: () => nameOf(scenarioB),
+      }),
     );
   } catch (error) {
     setStatus(
       "error",
-      "Scenario comparison failed",
-      error instanceof Error ? error.message : "The simulation request failed.",
+      own("status.compare.failed.title"),
+      reasonOf(error, "status.request.failed.detail"),
     );
   } finally {
     setBusy(false);
@@ -1605,6 +1970,127 @@ function updateCompareButton() {
   elements.compareButton.disabled =
     state.busy || !elements.compareSelectA.value || !elements.compareSelectB.value;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The language of the page
+// ---------------------------------------------------------------------------------------------
+
+// Write every sentence again in the language in use, and keep what the reader has on the page:
+// the selected scenarios, the result, the position in its timeline and the comparison.
+function applyLanguage() {
+  document.documentElement.lang = translator.code;
+  document.documentElement.dir = translator.dir;
+  document.title = t("document.title");
+  elements.description.setAttribute("content", t("document.description"));
+  for (const element of document.querySelectorAll("[data-i18n]")) {
+    if (element.dataset.i18nCode) {
+      showWithCode(element, t(element.dataset.i18n), element.dataset.i18nCode);
+    } else {
+      element.textContent = t(element.dataset.i18n);
+    }
+  }
+  for (const element of document.querySelectorAll("[data-i18n-attr]")) {
+    for (const pair of element.dataset.i18nAttr.split(/\s+/)) {
+      const [attribute, key] = pair.split(":");
+      element.setAttribute(attribute, t(key));
+    }
+  }
+  elements.languageSelect.value = translator.code;
+  elements.languageNote.hidden = !state.languageUnavailable;
+  elements.languageNote.textContent = state.languageUnavailable ? t("language.unavailable") : "";
+
+  renderStatus();
+  if (state.catalogLoaded) {
+    renderScenarioOptions(elements.scenarioSelect.value);
+  }
+  if (state.normalizedResult) {
+    renderResultView();
+  } else {
+    renderIdleResult();
+  }
+  if (state.comparison) {
+    renderComparisonView();
+  }
+}
+
+// The sentences of a language, from its file on this server. Nothing else is sent for it.
+async function languageFile(code) {
+  if (!languageFiles.has(code)) {
+    const response = await fetch(`./locales/${code}.json`, {
+      headers: { Accept: "application/json" },
+    });
+    const sentences = response.ok ? await response.json() : null;
+    if (!isRecord(sentences)) {
+      throw new Error(code);
+    }
+    languageFiles.set(code, sentences);
+  }
+  return languageFiles.get(code);
+}
+
+// Put the page in a language. When its file cannot be read, the page stays as it is and says so.
+async function useLanguage(code) {
+  const request = ++languageRequests;
+  let sentences = null;
+  try {
+    sentences = await languageFile(code);
+  } catch {
+    sentences = null;
+  }
+  if (request !== languageRequests) {
+    return false;
+  }
+  state.languageUnavailable = sentences === null;
+  if (sentences !== null) {
+    translator = createTranslator(code, sentences, english);
+  }
+  applyLanguage();
+  return sentences !== null;
+}
+
+function browserStorage() {
+  return window.localStorage;
+}
+
+async function start() {
+  for (const language of LANGUAGES) {
+    const option = document.createElement("option");
+    option.value = language.code;
+    option.lang = language.code;
+    option.textContent = language.name;
+    elements.languageSelect.append(option);
+  }
+  try {
+    english = await languageFile(FALLBACK_LANGUAGE);
+  } catch {
+    // Nothing is kept, so a reload asks for the file again.
+    elements.languageSelect.disabled = true;
+    // The list of scenarios would be drawn with the names of the entries.
+    elements.refreshButton.disabled = true;
+    elements.languageNote.hidden = false;
+    elements.languageNote.textContent = TEXT_UNAVAILABLE;
+    return;
+  }
+  translator = createTranslator(FALLBACK_LANGUAGE, english, english);
+  const chosen = chooseLanguage({
+    search: window.location.search,
+    stored: readStoredLanguage(browserStorage),
+    preferred: navigator.languages,
+  });
+  if (chosen === FALLBACK_LANGUAGE) {
+    applyLanguage();
+  } else {
+    await useLanguage(chosen);
+  }
+  loadScenarios();
+}
+
+elements.languageSelect.addEventListener("change", async () => {
+  const code = elements.languageSelect.value;
+  if (await useLanguage(code)) {
+    storeLanguage(browserStorage, code);
+  }
+});
 
 elements.scenarioSelect.addEventListener("change", () => {
   updateScenarioDescription();
@@ -1627,4 +2113,4 @@ elements.timelineSlider.addEventListener("input", () => {
 elements.downloadJson.addEventListener("click", downloadJson);
 elements.downloadCsv.addEventListener("click", downloadTelemetry);
 
-loadScenarios();
+start();

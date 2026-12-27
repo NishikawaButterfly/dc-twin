@@ -22,12 +22,59 @@
   --radius-large: 14px;
   --radius: 9px;
   --content-width: 1240px;
-  font-family:
+  /* The fonts of the system for each script. No font is downloaded. */
+  --font-sans:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* 1 where letters are spaced and labels are in capitals, 0 in a script that has neither. */
+  --tracking: 1;
+  --label-case: uppercase;
+  /* The least line height. Arabic, Devanagari and Thai need more room above and below. */
+  --min-leading: 1;
+  font-family: var(--font-sans);
   color: var(--ink);
   background: #eaf0f5;
   font-synthesis: none;
-  line-height: 1.5;
+  line-height: max(1.5, var(--min-leading));
+}
+
+:root:lang(zh-Hans) {
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  --tracking: 0;
+  --label-case: none;
+}
+
+:root:lang(ar) {
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Geeza Pro",
+    "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, sans-serif;
+  --tracking: 0;
+  --label-case: none;
+  --min-leading: 1.6;
+}
+
+:root:lang(hi) {
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Nirmala UI",
+    "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+  --tracking: 0;
+  --label-case: none;
+  --min-leading: 1.6;
+}
+
+:root:lang(th) {
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Leelawadee UI", Thonburi, "Noto Sans Thai", sans-serif;
+  --tracking: 0;
+  --label-case: none;
+  --min-leading: 1.6;
+}
+
+/* These scripts have no italics. */
+:is(:lang(ar), :lang(hi), :lang(th), :lang(zh-Hans)) :is(i, em, cite, dfn, var, address) {
+  font-style: normal;
 }
 
 *,
@@ -94,7 +141,7 @@ a:focus-visible,
   position: fixed;
   z-index: 100;
   top: 10px;
-  left: 10px;
+  inset-inline-start: 10px;
   transform: translateY(-160%);
   padding: 10px 14px;
   border-radius: 6px;
@@ -116,12 +163,14 @@ a:focus-visible,
 
 .header-inner {
   display: flex;
+  flex-wrap: wrap;
   width: min(calc(100% - 40px), var(--content-width));
   min-height: 74px;
   margin: 0 auto;
+  padding-block: 10px;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 10px 24px;
 }
 
 .brand {
@@ -142,7 +191,7 @@ a:focus-visible,
   color: var(--brand-dark);
   font-size: 0.78rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: calc(0.08em * var(--tracking));
 }
 
 .brand strong,
@@ -152,7 +201,7 @@ a:focus-visible,
 
 .brand strong {
   font-size: 0.98rem;
-  letter-spacing: 0.01em;
+  letter-spacing: calc(0.01em * var(--tracking));
 }
 
 .brand small {
@@ -173,15 +222,64 @@ a:focus-visible,
   color: var(--ink);
   font-size: 0.76rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: max(1.2, var(--min-leading));
 }
 
 .environment-badge {
   padding: 8px 11px;
 }
 
-.environment-badge span {
+.environment-badge span[aria-hidden] {
   color: var(--brand);
+}
+
+.header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+}
+
+.language-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+}
+
+.language-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-strong);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.language-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+}
+
+.language-picker select {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  font-size: 0.82rem;
+}
+
+.language-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.74rem;
+  text-align: end;
 }
 
 .page-shell {
@@ -204,8 +302,8 @@ a:focus-visible,
   color: var(--brand-dark);
   font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: calc(0.12em * var(--tracking));
+  text-transform: var(--label-case);
 }
 
 h1,
@@ -220,16 +318,16 @@ h1 {
   color: var(--ink-strong);
   font-size: clamp(2rem, 4vw, 3.25rem);
   font-weight: 760;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
+  letter-spacing: calc(-0.035em * var(--tracking));
+  line-height: max(1.08, var(--min-leading));
 }
 
 h2 {
   margin: 0;
   color: var(--ink-strong);
   font-size: 1.18rem;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
+  letter-spacing: calc(-0.01em * var(--tracking));
+  line-height: max(1.3, var(--min-leading));
 }
 
 .hero-copy {
@@ -244,7 +342,7 @@ h2 {
   gap: 13px;
   padding: 19px;
   border: 1px solid #9bc6d2;
-  border-left: 4px solid var(--brand);
+  border-inline-start: 4px solid var(--brand);
   border-radius: var(--radius);
   background: var(--brand-soft);
 }
@@ -303,6 +401,10 @@ h2 {
   margin-top: 24px;
 }
 
+.field {
+  min-width: 0;
+}
+
 .field label {
   display: block;
   margin-bottom: 7px;
@@ -313,8 +415,10 @@ h2 {
 
 select {
   width: 100%;
+  max-width: 100%;
   min-height: 46px;
-  padding: 0 40px 0 12px;
+  padding-block: 0;
+  padding-inline: 12px 40px;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   background-color: #fff;
@@ -361,7 +465,7 @@ select:disabled {
   margin: 0;
   color: var(--ink-strong);
   font-size: 0.94rem;
-  letter-spacing: -0.01em;
+  letter-spacing: calc(-0.01em * var(--tracking));
 }
 
 .button {
@@ -375,7 +479,7 @@ select:disabled {
   border-radius: 7px;
   font-size: 0.82rem;
   font-weight: 750;
-  line-height: 1.2;
+  line-height: max(1.2, var(--min-leading));
   cursor: pointer;
 }
 
@@ -526,7 +630,8 @@ select:disabled {
 }
 
 .empty-diagram b {
-  width: 80px;
+  min-width: 80px;
+  padding-inline: 8px;
   font-size: 0.68rem;
 }
 
@@ -589,8 +694,8 @@ select:disabled {
   color: var(--ink-muted);
   font-size: 0.71rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: calc(0.04em * var(--tracking));
+  text-transform: var(--label-case);
 }
 
 .kpi-value {
@@ -599,8 +704,8 @@ select:disabled {
   font-size: clamp(1.28rem, 2vw, 1.72rem);
   font-variant-numeric: tabular-nums;
   font-weight: 760;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  letter-spacing: calc(-0.025em * var(--tracking));
+  line-height: max(1.25, var(--min-leading));
 }
 
 .kpi-value-text {
@@ -672,8 +777,9 @@ select:disabled {
 .timeline-state {
   margin-top: 16px;
   padding: 12px 14px;
-  border-left: 3px solid var(--brand);
-  border-radius: 0 6px 6px 0;
+  border-inline-start: 3px solid var(--brand);
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
   background: var(--surface-subtle);
   color: var(--ink);
   font-size: 0.8rem;
@@ -777,12 +883,15 @@ select:disabled {
   stroke: var(--danger);
 }
 
-.topology-label {
+/* The size of the line is an attribute that the script sets, so a long name can take less. */
+.topology-line {
   fill: var(--ink-strong);
   font-family: inherit;
-  font-size: 16px;
-  font-weight: 750;
   text-anchor: middle;
+}
+
+.topology-label {
+  font-weight: 750;
 }
 
 .topology-detail {
@@ -793,11 +902,8 @@ select:disabled {
 }
 
 .topology-symbol {
-  fill: var(--ink-strong);
-  font-family: inherit;
-  font-size: 17px;
+  font-size: 106.25%;
   font-weight: 800;
-  text-anchor: middle;
 }
 
 .panel-note {
@@ -937,7 +1043,7 @@ th,
 td {
   padding: 11px 13px;
   border-bottom: 1px solid #e1e8ee;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 
@@ -945,8 +1051,8 @@ th {
   background: var(--surface-subtle);
   color: var(--ink-strong);
   font-size: 0.69rem;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
+  letter-spacing: calc(0.045em * var(--tracking));
+  text-transform: var(--label-case);
 }
 
 tbody tr:last-child td {
@@ -966,6 +1072,24 @@ tbody tr.is-current {
 tbody tr.is-divergent {
   background: var(--warning-soft);
   box-shadow: inset 3px 0 var(--warning);
+}
+
+/* The bar of a marked row is at the side where the row starts. */
+[dir="rtl"] tbody tr.is-current {
+  box-shadow: inset -3px 0 var(--brand);
+}
+
+[dir="rtl"] tbody tr.is-divergent {
+  box-shadow: inset -3px 0 var(--warning);
+}
+
+/* A figure, a time and a hash are written from left to right in every language, and start at
+   the side where the text around them starts. */
+[dir="rtl"] .kpi-value[dir="ltr"],
+[dir="rtl"] .ups-value[dir="ltr"],
+[dir="rtl"] dd[dir="ltr"],
+[dir="rtl"] td[dir="ltr"] {
+  text-align: end;
 }
 
 .comparison-table {
@@ -1050,8 +1174,8 @@ tbody tr.is-divergent {
   color: var(--ink-muted);
   font-size: 0.68rem;
   font-weight: 750;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: calc(0.04em * var(--tracking));
+  text-transform: var(--label-case);
 }
 
 .provenance-grid dd {
