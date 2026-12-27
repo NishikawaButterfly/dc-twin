@@ -1,0 +1,135 @@
+name: Release files
+
+# A tag builds the files of its release and leaves them in a draft, to be read and published by
+# hand. A pull request that changes how they are made builds them too, and drafts nothing.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/build-package.sh
+      - .github/try-package.sh
+      - .github/workflows/release.yml
+      - pyproject.toml
+      - uv.lock
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_VERSION: "0.12.1"
+
+jobs:
+  build:
+    name: Build the files of a release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - name: Read the version of the package
+        run: |
+          version="$(python -c "import runpy; print(runpy.run_path('src/dc_twin/version.py')['__version__'])")"
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+
+      - name: Check that the tag names that version
+        if: github.event_name == 'push'
+        run: test "${GITHUB_REF_NAME}" = "v${VERSION}"
+
+      - name: Build the package and the list of what it needs
+        run: bash .github/build-package.sh "${VERSION}"
+
+      # In an environment with nothing else, so the list below names what an installation gets.
+      - name: Install the files and use them
+        run: bash .github/try-package.sh dist "${RUNNER_TEMP}/installation" "${VERSION}"
+
+      - name: List the packages
+        run: |
+          bom="dist/dc-twin-${VERSION}.cdx.json"
+          uv run --quiet --locked --only-group sbom \
+            cyclonedx-py environment --pyproject pyproject.toml --mc-type application \
+            --output-file "${bom}" "${RUNNER_TEMP}/installation/.venv/bin/python"
+          # pyproject.toml takes the version from version.py, so the tool finds none for the
+          # entry of the package itself. The list has what pip installed besides the package.
+          python -c "
+          import json, sys
+          path, version = sys.argv[1:]
+          bom = json.load(open(path, encoding='utf-8'))
+          bom['metadata']['component']['version'] = version
+          json.dump(bom, open(path, 'w', encoding='utf-8'), indent=2)
+          print(*(f\"{c['name']} {c['version']}\" for c in bom['components']), sep='\n')
+          " "${bom}" "${VERSION}" | sort | tee "${RUNNER_TEMP}/listed.txt"
+          python -m pip --python "${RUNNER_TEMP}/installation/.venv" list --format=freeze \
+            | sed -n '/^dc-twin==/d; s/==/ /p' | sort | diff "${RUNNER_TEMP}/listed.txt" -
+          uv run --quiet --locked --only-group sbom python -c "
+          import sys
+          from cyclonedx.schema import SchemaVersion
+          from cyclonedx.validation.json import JsonStrictValidator
+          error = JsonStrictValidator(SchemaVersion.V1_6).validate_str(open(sys.argv[1], encoding='utf-8').read())
+          sys.exit(None if error is None else str(error))
+          " "${bom}"
+
+      - name: Write the checksums
+        working-directory: dist
+        run: |
+          sha256sum -- * > "${RUNNER_TEMP}/SHA256SUMS"
+          mv "${RUNNER_TEMP}/SHA256SUMS" .
+          cat SHA256SUMS
+
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+
+  draft:
+    name: Sign the files and draft the release
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job that may write. It runs no code of the package or of what the package needs.
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+
+      - name: Check them
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS
+
+      - name: Sign where they come from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --draft --verify-tag \
+            --title "${GITHUB_REF_NAME}" --notes "The changes are in CHANGELOG.md."

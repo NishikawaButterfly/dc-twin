@@ -10,3 +10,6 @@ contracts/**/schema.json text eol=lf
 # The commands in tests/fixtures/legacy/manifest.json write these files again,
 # byte for byte, with LF line endings.
 tests/fixtures/legacy/*.result.json text eol=lf
+
+# bash takes a carriage return for a part of the command.
+.github/*.sh text eol=lf

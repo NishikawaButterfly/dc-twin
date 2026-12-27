@@ -51,6 +51,13 @@ dc-twin = "dc_twin.cli:main"
 Homepage = "https://github.com/NishikawaButterfly/dc-twin"
 Issues = "https://github.com/NishikawaButterfly/dc-twin/issues"
 
+[dependency-groups]
+# The build backend, as [build-system] requires it. uv.lock records it and what it needs with
+# their hashes, and the files of a release are built against that list.
+build = ["hatchling==1.33.0"]
+# Lists the packages of an installation as a bill of materials, for a release.
+sbom = ["cyclonedx-bom==9.0.2"]
+
 [tool.hatch.version]
 path = "src/dc_twin/version.py"
 

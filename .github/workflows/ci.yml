@@ -76,12 +76,14 @@ jobs:
           --cov-report=term-missing
           --cov-report=xml
           --cov-fail-under=90
-      - name: Build and validate distributions
+      # The way a release is built and tried, so that a change that breaks it fails here.
+      - name: Build the files of a release, and install and use them
         run: |
-          uv build
-          uv run twine check dist/*
+          version="$(python -c "import runpy; print(runpy.run_path('src/dc_twin/version.py')['__version__'])")"
+          bash .github/build-package.sh "${version}"
+          uv run twine check dist/*.whl dist/*.tar.gz
           uv run python scripts/check_versions.py dist/*.whl
-          uv run --isolated --no-project --with dist/*.whl dc-twin --help
+          bash .github/try-package.sh dist "${RUNNER_TEMP}/installation" "${version}"
       - name: Audit Python dependencies
         run: uv run pip-audit
       - name: Upload quality evidence
