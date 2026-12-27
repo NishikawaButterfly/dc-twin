@@ -57,6 +57,7 @@ The other 6 runs give the same content as with the 0.2.0 release, and one stops 
 ### Fixed
 
 - A run is refused with `storage.run_id_collision` when the store holds another computation under its ID (#114). A run ID has the first 16 of the 64 characters of the computation hash. Before, PostgreSQL kept the earlier document without a word while the API returned the new one, and the memory store replaced the earlier one.
+- A request with the wrong method for its route is answered with `405 api.method_not_allowed` and an `Allow` header, and an unknown path with `404 api.route_not_found`, both as Problem Details (#48). Before, a `GET` on a route that takes only `POST` gave a 404 of the framework.
 - The first runs of one design can be saved to PostgreSQL at the same time. Before, the one that came second could fail with an integrity error, because both added the design.
 - Service is judged once at each time, after all the battery milestones and events of that time (#109). Before, the first state of a run was judged before its events at `0 ms`, and a battery that emptied was judged before an event of the same millisecond, so a critical `load_unserved` could be raised and cleared in one millisecond in which no load lost any energy.
 - All that falls on the horizon is applied (#109). Before, a battery that emptied there hid the events of that time and the other batteries that emptied with it. A scenario with such an event passed validation and stopped with `engine.unconsumed_events`.
