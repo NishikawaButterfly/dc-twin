@@ -271,13 +271,21 @@ Raised when a document contains the same object key twice. Most JSON libraries
 silently keep the last occurrence; this one refuses, because the two readings
 would hash differently.
 
+### `result.size_limit`
+
+The result file would be larger than the 128 MiB that `compare` and `replay`
+read, so `run` does not write it. The size grows with the number of segments and
+with the number of components and connections that each segment reports. Coarsen
+the resolution, shorten the horizon, or split the design.
+
 ### `contract.payload_too_large`
 
 ```json
-{"detail": "big.snapshot.json exceeds 1 MiB.", "error_code": "contract.payload_too_large"}
+{"detail": "big.snapshot.json has 1,500,000 bytes. The limit is 1,048,576.", "error_code": "contract.payload_too_large"}
 ```
 
-One mebibyte of decoded JSON per document, checked before parsing.
+A snapshot or a scenario has at most 1 MiB, and a result that `compare` or
+`replay` reads at most 128 MiB. The size is checked before the file is read.
 
 ### `engine.*`
 
