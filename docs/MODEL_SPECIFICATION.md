@@ -170,6 +170,12 @@ The timeline then reports modeled evidence, not an engineering certification:
 
 The run-level `modeled_redundancy_state` is the worst non-zero-duration state observed under this order, from worst to strongest: `no_path`, `partial_service`, `battery_backed`, `single_path`, `supported`, `two_n`. `no_demand` is ignored unless every segment has zero demand. This is scenario evidence only; it does not establish N, N+1, or 2N compliance.
 
+Three limits of this evidence are known:
+
+- An element that both paths share does not lower the state. Two paths through one bus report `two_n` until the bus fails ([#41](https://github.com/NishikawaButterfly/dc-twin/issues/41)).
+- A path is judged by one source alone. Two sources on one path whose ratings add up to the demand do not make that path count ([#115](https://github.com/NishikawaButterfly/dc-twin/issues/115)).
+- `battery_backed` is also reported when the demand is met, no path qualifies and an eligible battery delivers nothing, which the definition above does not allow ([#115](https://github.com/NishikawaButterfly/dc-twin/issues/115)).
+
 ### 5.3 Stranded capacity
 
 Stranded capacity is an isolation indicator and is nonzero only while demand is unserved:
