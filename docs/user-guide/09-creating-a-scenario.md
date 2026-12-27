@@ -82,10 +82,10 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false}
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
 ```
 
-Every metric is identical. What changed is the output size:
+Every metric, alarm and event is identical. What changed is the output size:
 
 | Resolution | Timeline segments | Telemetry points |
 |---:|---:|---:|

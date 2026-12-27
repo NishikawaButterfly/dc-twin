@@ -278,8 +278,9 @@ analysis and a liability.
    mid-outage, the unserved figure is a floor set by where I stopped the clock.
 3. **Am I comparing runs with the same horizon, the same demand profile and
    one deliberate difference?** If not, the comparison is not one.
-4. **Did I check the snapshot hashes of both results?** `dc-twin compare` will
-   not tell me they came from different topologies.
+4. **Did I read `differences` in the answer of `dc-twin compare`?** It names the
+   design, the scenario, the engine version and the horizon that the two runs do
+   not share.
 5. **Did any battery actually carry load, and for how long?** Check
    `source_power_w` for `ups-*` keys with a *positive* value; a key at `0 W`
    means the unit was eligible and never called on.

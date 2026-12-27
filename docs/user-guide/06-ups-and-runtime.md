@@ -176,8 +176,10 @@ dc-twin compare results/n-30kwh.json results/n-45kwh.json
 ```
 
 ```json
-{"metric_differences": {"interruption_duration_ms": {"left": 432000, "right": 378000}, "served_energy_mj": {"left": 168000000000, "right": 222000000000}, "service_ratio_ppm": {"left": 280000, "right": 370000}, "unserved_energy_mj": {"left": 432000000000, "right": 378000000000}}, "same_computation": false}
+{"metric_differences": {"interruption_duration_ms": {"left": 432000, "right": 378000}, "served_energy_mj": {"left": 168000000000, "right": 222000000000}, "service_ratio_ppm": {"left": 280000, "right": 370000}, "unserved_energy_mj": {"left": 432000000000, "right": 378000000000}}}
 ```
+
+(The metrics of the answer.)
 
 54 seconds more battery bought exactly 54 seconds less outage:
 `162,000,000,000 / 1,000,000 = 162,000 ms` of autonomy instead of 108,000 ms,

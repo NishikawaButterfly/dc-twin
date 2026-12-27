@@ -11,71 +11,128 @@ Three routes, none of them complete.
 
 | Route | Compares | Works on |
 |---|---|---|
-| `dc-twin compare` | metrics and the computation hash | any two result files |
+| `dc-twin compare` | inputs, engine version, horizon, metrics, alarms, events and the first moment at which the runs differ | any two result files |
 | Web explorer *Compare runs* | five metrics plus a milestone table | the five bundled fixtures only |
 | The API | nothing — there is no comparison route | — |
 
 ## The CLI: `dc-twin compare`
 
+Take the feed loss of chapter 5 and the same feed loss during the maintenance of
+chapter 7:
+
 ```powershell
-dc-twin compare results/n.json results/2n.json
+dc-twin compare results/2n-feedloss.json results/2n-maint.json
 ```
+
+The answer is one line of JSON. Here it is with line breaks:
 
 ```json
-{"left_run_id": "run-e2e4dfd8d8b3a03c", "right_run_id": "run-eec3f5e4a5345b79", "same_computation": false, "metric_differences": {"interruption_count": {"left": 1, "right": 0}, "interruption_duration_ms": {"left": 432000, "right": 0}, "minimum_served_w": {"left": 0, "right": 1000000}, "modeled_redundancy_state": {"left": "no_path", "right": "single_path"}, "served_energy_mj": {"left": 168000000000, "right": 600000000000}, "service_ratio_ppm": {"left": 280000, "right": 1000000}, "unserved_energy_mj": {"left": 432000000000, "right": 0}}}
+{
+  "same_computation": false,
+  "differs_in": ["alarms", "explanations", "metrics", "scenario", "scenario_hash", "telemetry", "timeline", "transitions"],
+  "differences": {
+    "scenario_hash": {
+      "left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad",
+      "right": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3"
+    }
+  },
+  "metric_differences": {
+    "interruption_count": {"left": 0, "right": 1},
+    "interruption_duration_ms": {"left": 0, "right": 72000},
+    "minimum_served_w": {"left": 1000000, "right": 0},
+    "modeled_redundancy_state": {"left": "single_path", "right": "no_path"},
+    "peak_stranded_capacity_w": {"left": 0, "right": 1000000},
+    "served_energy_mj": {"left": 600000000000, "right": 528000000000},
+    "service_ratio_ppm": {"left": 1000000, "right": 880000},
+    "unserved_energy_mj": {"left": 0, "right": 72000000000}
+  },
+  "alarm_differences": {
+    "left": [],
+    "right": [
+      {"time_ms": 30000, "code": "maintenance_active", "component_id": "pdu-b"},
+      {"time_ms": 141000, "code": "ups_low_energy", "component_id": "ups-a"},
+      {"time_ms": 168000, "code": "ups_energy_depleted", "component_id": "ups-a"},
+      {"time_ms": 168000, "code": "load_unserved", "component_id": null}
+    ]
+  },
+  "transition_differences": {
+    "left": [],
+    "right": [
+      {"time_ms": 30000, "event_kind": "maintenance_start", "target_id": "pdu-b"},
+      {"time_ms": 141000, "event_kind": "ups_low_energy", "target_id": "ups-a"},
+      {"time_ms": 168000, "event_kind": "ups_depleted", "target_id": "ups-a"},
+      {"time_ms": 240000, "event_kind": "maintenance_end", "target_id": "pdu-b"}
+    ]
+  },
+  "timeline_segments": {"left": 600, "right": 600},
+  "first_timeline_difference": {
+    "start_ms": 30000,
+    "end_ms": 31000,
+    "differences": {
+      "connection_flow_w": {
+        "pdu-b-to-load-1": {"left": 0, "right": null},
+        "ups-b-to-pdu-b": {"left": 0, "right": null}
+      },
+      "redundancy_state": {"left": "two_n", "right": "single_path"}
+    }
+  },
+  "left_run_id": "run-eec3f5e4a5345b79",
+  "right_run_id": "run-b92bbdfef063c9e3"
+}
 ```
 
-It reports two things: whether the computation hashes match, and every metric
-key whose value differs, with both values. Keys that agree are omitted.
+It reads as a story. The maintenance of `pdu-b` starts at 30 s and takes the
+second path away. The feed is lost at 60 s in both runs, so that event is not in
+the list. In the second run `ups-a` then carries the load alone, and it is empty
+at 168 s. The load stays without service until the maintenance ends at 240 s:
+72 s, or 72,000,000,000 mJ.
 
-A third key, `stored_split_not_unique`, is there when a result has the entry of
+| Key | What it has |
+|---|---|
+| `same_computation` | Whether the two computation hashes are equal |
+| `differs_in` | Each part of the result that is not equal. It is empty when the two results have the same content |
+| `differences` | The `snapshot_hash`, `scenario_hash`, `engine_version` and `horizon_ms` that differ |
+| `metric_differences` | Each metric that differs |
+| `alarm_differences` | The alarms that only one run raised, by time, code and component |
+| `transition_differences` | The events that only one run had, by time, kind and target. A transfer has no target, so it has its `event_id` there |
+| `timeline_segments` | The number of segments of each timeline |
+| `first_timeline_difference` | The first time span in which the two runs are not in the same state, and what differs then. It is `null` when they are in the same state for as long as both last |
+
+A value of `null` says that this side does not have the entry. A connection
+that is open, or that leads to a component out of service, has no flow.
+
+A further key, `stored_split_not_unique`, is there when a result has the entry of
 that name in its `explanations`. It lists the sides: `["left"]`, `["right"]` or
 both. The IDs of the UPS units decided then which battery supplied what, so a
 difference between the two runs can come from names alone. Chapter 6 explains it.
 
-It operates on **result files**, not on scenarios, so both runs must already
-exist. It does not care whether they came from the same snapshot, the same
-horizon, or the same demand profile. It will happily compare a run on `guide-n`
-against a run on `reference-2n` and produce a table of differences that means
-nothing.
+### Two runs that agree on every metric
 
-### What it does not compare
+The resolution change of chapter 15 moves the computation hash and no metric:
 
-Everything except metrics:
-
-- not the timeline;
-- not which segment diverged;
-- not alarms — a run with six alarms and a run with none compare as identical
-  if their metrics match;
-- not transitions;
-- not per-load service;
-- not battery trajectories;
-- not connection flows;
-- not the snapshot or scenario hashes, so it will not tell you the two runs
-  came from different topologies.
-
-### The output that tells you nothing
-
-Two of the experiments in this guide produce this:
-
-```json
-{"metric_differences": {}, "same_computation": false}
+```powershell
+dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
-Every metric identical, hashes different. That happened for the resolution
-change in chapter 15 and for the 1 ms failure shift on the redundant-pair
-topology. The tool is telling you "these are not the same computation and I
-cannot tell you why", and there is no follow-up command that will.
+```json
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
+```
 
-When you see it, the divergence is somewhere the comparison does not look:
-timeline granularity, segment boundaries, alarm timing, telemetry, or the input
-documents themselves. Chapter 15's segment-count table is how those two runs
-were actually distinguished:
+No alarm, no event and no state differs. The timeline tells the same story in
+300 segments and not in 600.
 
-| Resolution | Timeline segments | Telemetry points |
-|---:|---:|---:|
-| 1,000 ms | 600 | 5,400 |
-| 2,000 ms | 300 | 2,700 |
+When `differs_in` names a part and its details are empty, as here, that part
+differs in something else: an ID, a text, a hash, or where the segments are cut.
+
+### What it does not tell you
+
+- **What comes after the first difference.** It gives the first time span only.
+- **What differs in the telemetry and in the explanations.** It says whether
+  they do.
+- **Whether the comparison makes sense.** It operates on result files. It
+  compares a run on `guide-n` with a run on `reference-2n` when you ask for it.
+  `differences` names what the two runs do not share, and the
+  [rules below](#discipline-for-comparisons) say what to make of it.
 
 ## The web explorer: *Compare runs*
 
@@ -123,76 +180,6 @@ the same as one that could have and did not.
 
 ## What you have to do by hand
 
-For anything beyond the five metrics, you compare result files yourself. The
-useful comparisons and how to build them:
-
-### Where did the timelines diverge?
-
-Walk both timelines and report the first segment whose state differs:
-
-```python
-"""Report the first timeline segment at which two runs diverge."""
-
-import json
-import sys
-
-FIELDS = ("redundancy_state", "served_w", "unserved_w", "stranded_capacity_w")
-
-left = json.load(open(sys.argv[1], encoding="utf-8"))["timeline"]
-right = json.load(open(sys.argv[2], encoding="utf-8"))["timeline"]
-
-for a, b in zip(left, right):
-    if a["start_ms"] != b["start_ms"]:
-        print(f"segment boundaries diverge at {a['start_ms']} vs {b['start_ms']} ms")
-        break
-    if any(a[f] != b[f] for f in FIELDS):
-        print(f"state diverges at {a['start_ms']} ms")
-        for f in FIELDS:
-            if a[f] != b[f]:
-                print(f"  {f}: {a[f]} -> {b[f]}")
-        break
-else:
-    print(f"no divergence across {min(len(left), len(right))} compared segments")
-```
-
-```powershell
-python diverge.py results/2n-feedloss.json results/2n-maint.json
-```
-
-```text
-state diverges at 30000 ms
-  redundancy_state: two_n -> single_path
-```
-
-That is the answer the maintenance-overlap analysis in chapter 7 actually
-needed, and it took ten lines.
-
-The same script also resolves the `metric_differences: {}` puzzle above. Point
-it at the two resolution variants that `dc-twin compare` could not
-distinguish:
-
-```powershell
-python diverge.py results/2n-res1000.json results/2n-res2000.json
-```
-
-```text
-segment boundaries diverge at 1000 vs 2000 ms
-```
-
-There is the whole difference, in one line: the runs are physically identical
-and cut into different segments.
-
-### Which alarms differ?
-
-```powershell
-python -c "import json,sys; f=lambda p:{(a['time_ms'],a['code'],a['component_id']) for a in json.load(open(p))['alarms']}; a=f(sys.argv[1]); b=f(sys.argv[2]); print('only in A:', sorted(a-b)); print('only in B:', sorted(b-a))" results/2n-feedloss.json results/2n-maint.json
-```
-
-```text
-only in A: []
-only in B: [(30000, 'maintenance_active', 'pdu-b'), (141000, 'ups_low_energy', 'ups-a'), (168000, 'load_unserved', None), (168000, 'ups_energy_depleted', 'ups-a')]
-```
-
 ### Which load lost service?
 
 No metric carries this. Reconstruct it from `timeline[].load_service_w` and
@@ -204,7 +191,8 @@ Whatever route you use, the same rules apply and none of them is enforced.
 
 **Hold the horizon constant.** Every energy metric is an integral over the
 horizon. Two runs with different horizons are not comparable on any energy
-figure, and the tool will compare them without comment.
+figure. `dc-twin compare` names the two horizons in `differences`, and compares
+the metrics all the same.
 
 **Hold the demand profile constant.** The service ratio has demand in its
 denominator. A design that serves less because it was asked for less scores
@@ -217,13 +205,12 @@ only the topology; the chapter 6 battery comparison changes only
 `resolution_ms`. Each is interpretable precisely because everything else is
 pinned.
 
-**Check the snapshot hashes before believing a comparison.** `dc-twin compare`
-will not tell you the two results came from different topologies. Read
-`snapshot_hash` from both files yourself:
-
-```powershell
-python -c "import json,sys; [print(p, json.load(open(p))['snapshot_hash']) for p in sys.argv[1:]]" results/a.json results/b.json
-```
+**Read `differences` before you believe a comparison.** It has the
+`snapshot_hash` when the two results come from different designs, the
+`scenario_hash` when they come from different scenarios, and the
+`engine_version` when another engine wrote one of them. A scenario names its
+design, so two designs with different `snapshot_id`s always bring two scenario
+hashes as well.
 
 **Record what you changed.** Because the computation hash moves for cosmetic
 edits as readily as for physical ones, the hash alone cannot tell you or anyone
