@@ -1,0 +1,1151 @@
+"""The page in a real browser, in each of its languages.
+
+The other tests read the files of the page. These open it: the application is served on a port
+of this machine, Chromium loads the page, and what the browser reports, an uncaught error, a
+console error or a violation of the content security policy, fails the test.
+
+Two kinds of test are here. The first kind asks for a language file as it is served, so it
+fails for a language whose file is missing. The second kind answers the request for every
+language file but the English one with a pseudo language, the English sentences between two
+marks. A text of the page that is neither between the marks nor data did not come from a
+language file.
+
+The tests are marked ``browser`` and left out of the default run: they need the Chromium that
+``playwright install`` downloads. Run them with ``pytest -m browser``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import socket
+import threading
+import time
+import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import uvicorn
+
+from dc_twin.api import app
+
+# Set by the CI job that exists to run this module. Without it, a missing browser skips the
+# module. With it, the import fails, because that job must not pass without running anything.
+REQUIRE_BROWSER = os.environ.get("DC_TWIN_REQUIRE_BROWSER") == "1"
+# The folder that takes a picture of the page in each language, for a person to look at. CI
+# sets it and uploads the folder. Without it the pictures go to a folder that pytest removes.
+SCREENSHOTS = os.environ.get("DC_TWIN_SCREENSHOTS")
+
+try:
+    from playwright.sync_api import Browser, ConsoleMessage, Error, Page, Route, sync_playwright
+except ImportError:
+    if REQUIRE_BROWSER:
+        raise
+    raise unittest.SkipTest(
+        "playwright is not installed; install the 'browser' group to run the page in a browser"
+    ) from None
+
+pytestmark = pytest.mark.browser
+
+LANGUAGES = {
+    "en": ("English", "ltr"),
+    "es": ("Español", "ltr"),
+    "zh-Hans": ("简体中文", "ltr"),
+    "ar": ("العربية", "rtl"),
+    "de": ("Deutsch", "ltr"),
+    "hi": ("हिन्दी", "ltr"),
+    "th": ("ไทย", "ltr"),
+}
+CODES = list(LANGUAGES)
+STORAGE_KEY = "dc-twin.lang"
+
+WIDE = {"width": 1280, "height": 900}
+NARROW = {"width": 375, "height": 800}
+TIMEOUT_MS = 15_000
+
+SCENARIO = "REF-DC-2N-001"
+OTHER_SCENARIO = "REF-DC-N-001"
+
+OPEN, CLOSE = "\u27e6", "\u27e7"
+
+# What the page may show outside the marks without a language file: marks of the drawing and
+# of the brand, units, and the letters of the two paths.
+SYMBOLS = {"DT", "A", "B", "i", "kW", "kWh", "dc-twin"}
+ELAPSED = re.compile(r"T\+\d\d:\d\d(:\d\d)?")
+PLACEHOLDER = re.compile(r"\{[A-Za-z][A-Za-z0-9]*\}")
+
+REFUSAL = {
+    "type": "https://github.com/NishikawaButterfly/dc-twin/blob/main/docs/API.md#problem-details",
+    "title": "Reference scenario not found",
+    "status": 404,
+    "detail": "No allowlisted synthetic scenario is named 'REF-DC-2N-001'.",
+    "instance": "/api/v1/reference-scenarios/REF-DC-2N-001/runs",
+    "error_code": "reference.scenario_not_found",
+    "request_id": "00000000-0000-4000-8000-000000000000",
+}
+
+WATCH_POLICY = """
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (event) => {
+  window.__violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+});
+"""
+
+# Every text of the document in its order, and every attribute that a reader sees or hears.
+COLLECT = """
+() => {
+  const pieces = [];
+  const name = (element) =>
+    `<${element.tagName.toLowerCase()}${element.id ? "#" + element.id : ""}>`;
+  const add = (where, text, kind) => {
+    const value = (text || "").replace(/\\s+/g, " ").trim();
+    if (value) {
+      pieces.push({ where, text: value, kind });
+    }
+  };
+  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest("script, style")) {
+      continue;
+    }
+    let kind = "own";
+    if (parent.closest("#language-select")) {
+      kind = "language";
+    } else if (parent.closest('[dir="auto"], bdi, code')) {
+      kind = "received";
+    }
+    add(`text of ${name(parent)}`, node.nodeValue, kind);
+  }
+  const attributes = [
+    "title", "aria-label", "aria-valuetext", "aria-description", "alt", "placeholder", "label",
+  ];
+  for (const element of document.querySelectorAll("*")) {
+    for (const attribute of attributes) {
+      if (element.hasAttribute(attribute)) {
+        add(`${attribute} of ${name(element)}`, element.getAttribute(attribute), "attribute");
+      }
+    }
+  }
+  add("title of the document", document.title, "attribute");
+  const description = document.querySelector('meta[name="description"]');
+  add("description of the document", description?.getAttribute("content"), "attribute");
+  return pieces;
+}
+"""
+
+# Each element that is drawn and reaches past an edge of the window. A table scrolls in its own
+# frame, and the drawing is scaled as a whole.
+OVERFLOW = """
+() => {
+  const width = document.documentElement.clientWidth;
+  const past = [];
+  for (const element of document.body.querySelectorAll("*")) {
+    if (element.closest(".table-scroll, svg, .sr-only, .skip-link, [hidden]")) {
+      continue;
+    }
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) {
+      continue;
+    }
+    if (box.left < -1 || box.right > width + 1) {
+      past.push(`${element.tagName.toLowerCase()}#${element.id}.${element.className}`);
+    }
+  }
+  return {
+    past,
+    scroll: document.documentElement.scrollWidth,
+    client: width,
+  };
+}
+"""
+
+# Where the browser draws the closing mark of the name and the count that follows it in the
+# sentence of a finished run.
+NAME_AND_COUNT = """
+() => {
+  const node = [...document.querySelector("#status-detail").childNodes].find(
+    (child) => child.nodeType === Node.TEXT_NODE,
+  );
+  const text = node.nodeValue;
+  const mark = text.indexOf("\u00bb");
+  const digits = /[0-9]+/.exec(text.slice(mark));
+  const box = (start, end) => {
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    const found = range.getBoundingClientRect();
+    return { left: found.left, right: found.right, top: found.top, bottom: found.bottom };
+  };
+  const start = mark + digits.index;
+  return {
+    text,
+    count: digits[0],
+    mark: box(mark, mark + 1),
+    number: box(start, start + digits[0].length),
+  };
+}
+"""
+
+# The cells of the table of events and alarms that hold a sentence of the server.
+SERVER_SENTENCES = """
+() => [...document.querySelectorAll("#evidence-body td:last-child > span")].map((span) => ({
+  dir: span.getAttribute("dir"),
+  lang: span.getAttribute("lang"),
+  text: span.textContent,
+}))
+"""
+
+STYLE = """
+(selector) => {
+  const element = document.querySelector(selector);
+  const style = getComputedStyle(element);
+  return {
+    transform: style.textTransform,
+    spacing: style.letterSpacing === "normal" ? 0 : parseFloat(style.letterSpacing),
+    leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
+    align: style.textAlign,
+    direction: style.direction,
+    italic: style.fontStyle,
+  };
+}
+"""
+
+
+# --------------------------------------------------------------------------------------------
+# The application on a port, and a browser
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def site() -> Iterator[str]:
+    """Serve the application on a free port of this machine, in a thread."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    port = int(listener.getsockname()[1])
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 20
+    while not server.started:
+        if not thread.is_alive():
+            raise RuntimeError("The server stopped before it served.")
+        if time.monotonic() > deadline:
+            raise RuntimeError("The server did not start in 20 seconds.")
+        time.sleep(0.02)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=20)
+        listener.close()
+
+
+@pytest.fixture(scope="module")
+def chromium() -> Iterator[Browser]:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+@pytest.fixture(scope="module")
+def english(site: str) -> dict[str, str]:
+    return sentences(site, "en")
+
+
+def sentences(site: str, code: str) -> dict[str, str]:
+    """The language file as the application serves it."""
+    response = httpx.get(f"{site}/locales/{code}.json", timeout=10)
+    assert response.status_code == 200, f"The file of {code} is not served."
+    values = response.json()
+    assert isinstance(values, dict)
+    return values
+
+
+def strings_of(value: Any) -> set[str]:
+    """Every string of a JSON answer, the names of its fields included."""
+    if isinstance(value, str):
+        return {value}
+    if isinstance(value, dict):
+        found = set(value)
+        for item in value.values():
+            found |= strings_of(item)
+        return found
+    if isinstance(value, list):
+        found = set()
+        for item in value:
+            found |= strings_of(item)
+        return found
+    return set()
+
+
+@pytest.fixture(scope="module")
+def answered(site: str) -> set[str]:
+    """What the API answers to the requests of these tests: the page may show it as it is."""
+    found = strings_of(httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json())
+    for scenario in (SCENARIO, OTHER_SCENARIO):
+        run = httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
+        found |= strings_of(run.json())
+    found |= strings_of(REFUSAL)
+    found.add("404 Not Found")
+    return found
+
+
+@dataclass
+class Screen:
+    """A page, and what the browser reported about it."""
+
+    page: Page
+    complaints: list[str] = field(default_factory=list)
+    requests: list[str] = field(default_factory=list)
+
+    def assert_quiet(self) -> None:
+        violations = self.page.evaluate("window.__violations")
+        assert violations == [], f"The content security policy was violated: {violations}"
+        assert self.complaints == [], f"The browser reported: {self.complaints}"
+
+
+@contextmanager
+def opened(
+    browser: Browser,
+    *,
+    viewport: dict[str, int] | None = None,
+    locale: str = "en-US",
+    stored: str | None = None,
+    pseudo: dict[str, str] | None = None,
+) -> Iterator[Screen]:
+    """A page in a new context. With ``pseudo``, every language but English is the pseudo one."""
+    context = browser.new_context(viewport=viewport or WIDE, locale=locale)
+    context.set_default_timeout(TIMEOUT_MS)
+    try:
+        context.add_init_script(WATCH_POLICY)
+        if stored is not None:
+            context.add_init_script(
+                f"window.localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(stored)});"
+            )
+        page = context.new_page()
+        screen = Screen(page=page)
+
+        def uncaught(error: Error) -> None:
+            screen.complaints.append(f"{error.name}: {error.message}")
+
+        def logged(message: ConsoleMessage) -> None:
+            if message.type == "error":
+                screen.complaints.append(message.text)
+
+        page.on("pageerror", uncaught)
+        page.on("console", logged)
+        page.on("request", lambda request: screen.requests.append(request.url))
+        if pseudo is not None:
+            body = json.dumps(pseudo, ensure_ascii=False)
+
+            def answer(route: Route) -> None:
+                if route.request.url.endswith("/locales/en.json"):
+                    route.continue_()
+                else:
+                    route.fulfill(status=200, content_type="application/json", body=body)
+
+            page.route("**/locales/*.json", answer)
+        yield screen
+    finally:
+        context.close()
+
+
+def marked(english: dict[str, str]) -> dict[str, str]:
+    return {key: f"{OPEN}{value}{CLOSE}" for key, value in english.items()}
+
+
+def load(screen: Screen, address: str) -> None:
+    """Open the address and wait until the page has its catalog."""
+    screen.page.goto(address, wait_until="load")
+    screen.page.wait_for_selector("#status-panel.status-success")
+
+
+def wait_for(page: Page, expression: str) -> None:
+    """Wait until an expression holds in the page.
+
+    The test asks from outside, again and again. Playwright waits for a function by evaluating
+    a string inside the page, which the content security policy of the page forbids.
+    """
+    deadline = time.monotonic() + 30
+    while not page.evaluate(expression):
+        assert time.monotonic() < deadline, expression
+        page.wait_for_timeout(50)
+
+
+def wait_for_language(page: Page, code: str) -> None:
+    page.wait_for_selector(f'html[lang="{code}"]', state="attached")
+
+
+def wait_until_idle(page: Page) -> None:
+    page.wait_for_selector('#run-button[aria-busy="false"]', state="attached")
+
+
+def run_scenario(page: Page) -> None:
+    page.select_option("#scenario-select", SCENARIO)
+    page.click("#run-button")
+    page.wait_for_selector("#results:not([hidden])")
+    wait_until_idle(page)
+    page.focus("#timeline-slider")
+    page.keyboard.press("End")
+    wait_for(page, "document.querySelector('#timeline-slider').value !== '0'")
+
+
+def compare_scenarios(page: Page) -> None:
+    page.select_option("#compare-select-a", SCENARIO)
+    page.select_option("#compare-select-b", OTHER_SCENARIO)
+    page.click("#compare-button")
+    page.wait_for_selector("#comparison:not([hidden])")
+    wait_until_idle(page)
+
+
+def is_data(token: str, answered: set[str]) -> bool:
+    if not any(character.isalpha() for character in token):
+        return True
+    return token in SYMBOLS or token in answered or ELAPSED.fullmatch(token) is not None
+
+
+def unmarked(pieces: list[dict[str, str]], answered: set[str]) -> list[str]:
+    """The texts that are neither between the marks nor data, each with its place."""
+    wrong = []
+    depth = 0
+    for piece in pieces:
+        if piece["kind"] == "language":
+            continue
+        if piece["kind"] == "attribute":
+            # The attributes come after the texts, and each one is a sentence of its own.
+            assert depth == 0, f"A mark stays open before {piece['where']}."
+        inside = depth > 0
+        outside = []
+        for character in piece["text"]:
+            if character == OPEN:
+                depth += 1
+            elif character == CLOSE:
+                depth -= 1
+                assert depth >= 0, f"A mark closes too often in {piece['where']}."
+            elif depth == 0:
+                outside.append(character)
+        if piece["kind"] == "attribute":
+            assert depth == 0, f"A mark stays open in {piece['where']}."
+        rest = "".join(outside).strip()
+        if piece["kind"] == "received" and not inside and rest in answered:
+            continue
+        for known in sorted(answered, key=len, reverse=True):
+            if len(known) > 3 and known in rest:
+                rest = rest.replace(known, " ")
+        tokens = [token.strip(".,;:()'\"") for token in rest.split()]
+        if not all(is_data(token, answered) for token in tokens if token):
+            wrong.append(f"{piece['where']}: {piece['text']}")
+    assert depth == 0, "A mark stays open at the end of the document."
+    return wrong
+
+
+def assert_marked(screen: Screen, answered: set[str], view: str) -> None:
+    pieces = screen.page.evaluate(COLLECT)
+    assert any(OPEN in piece["text"] for piece in pieces), f"{view}: no text has the marks."
+    wrong = unmarked(pieces, answered)
+    assert wrong == [], f"{view}: text that no language file gave: {wrong}"
+
+
+def assert_no_overflow(page: Page, view: str) -> None:
+    found = page.evaluate(OVERFLOW)
+    assert found["past"] == [], f"{view}: past an edge of the window: {found['past']}"
+    assert found["scroll"] <= found["client"], f"{view}: the document is wider than the window."
+
+
+def left_in_english(
+    pieces: list[dict[str, str]], english: dict[str, str], language: dict[str, str]
+) -> list[str]:
+    """The texts that read as an English sentence that the language writes in another way."""
+    patterns = []
+    for key, value in english.items():
+        if language.get(key, value) == value:
+            continue
+        parts = PLACEHOLDER.split(value)
+        patterns.append(re.compile(".+".join(re.escape(part) for part in parts)))
+        # A sentence that holds elements is drawn in parts, one text for each.
+        patterns.extend(
+            re.compile(re.escape(part.strip()))
+            for part in parts[1:] + parts[:1]
+            if len(parts) > 1 and len(part.split()) > 3
+        )
+    return [
+        f"{piece['where']}: {piece['text']}"
+        for piece in pieces
+        if piece["kind"] in ("own", "attribute")
+        and any(pattern.fullmatch(piece["text"]) for pattern in patterns)
+    ]
+
+
+# --------------------------------------------------------------------------------------------
+# Each language, from the file that is served
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_page_opens_in_the_language_of_the_address(chromium: Browser, site: str, code: str) -> None:
+    language = sentences(site, code)
+    name, direction = LANGUAGES[code]
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        assert page.evaluate("document.documentElement.lang") == code
+        assert page.evaluate("document.documentElement.dir") == direction
+        assert page.input_value("#language-select") == code
+        assert page.locator("#language-select option:checked").inner_text() == name
+        assert (
+            page.locator('label[for="language-select"]').inner_text().strip()
+            == (language["language.label"])
+        )
+        assert page.locator("h1").inner_text() == language["hero.title"]
+        assert page.title() == language["document.title"]
+        assert (
+            page.locator("#status-title").inner_text() == (language["status.catalog.ready.title"])
+        )
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", [code for code in CODES if code != "en"])
+def test_no_english_sentence_is_left_on_any_view(
+    chromium: Browser, site: str, english: dict[str, str], code: str
+) -> None:
+    language = sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        found = left_in_english(page.evaluate(COLLECT), english, language)
+        run_scenario(page)
+        found += left_in_english(page.evaluate(COLLECT), english, language)
+        compare_scenarios(page)
+        found += left_in_english(page.evaluate(COLLECT), english, language)
+        assert found == []
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_choice_is_kept_after_a_reload(chromium: Browser, site: str, code: str) -> None:
+    sentences(site, code)
+    # The browser asks for another language than the chosen one, so the choice is what holds.
+    # For English that other language is the pseudo one, which needs no file.
+    locale, pseudo = ("es-MX", marked(sentences(site, "en"))) if code == "en" else ("en-US", None)
+    with opened(chromium, locale=locale, pseudo=pseudo) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        assert page.evaluate("document.documentElement.lang") == locale.split("-")[0]
+        page.select_option("#language-select", code)
+        wait_for_language(page, code)
+        assert page.evaluate(f"window.localStorage.getItem({json.dumps(STORAGE_KEY)})") == code
+        load(screen, f"{site}/")
+        assert page.evaluate("document.documentElement.lang") == code
+        assert page.input_value("#language-select") == code
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_address_wins_over_the_stored_choice(chromium: Browser, site: str, code: str) -> None:
+    sentences(site, code)
+    other = "es" if code == "de" else "de"
+    with opened(chromium, stored=other) as screen:
+        load(screen, f"{site}/?lang={code}")
+        assert screen.page.evaluate("document.documentElement.lang") == code
+        assert screen.page.input_value("#language-select") == code
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_language_of_the_browser_is_used_when_nothing_else_is_chosen(
+    chromium: Browser, site: str, code: str
+) -> None:
+    sentences(site, code)
+    locale = {"zh-Hans": "zh-CN", "en": "en-GB", "es": "es-MX"}.get(code, code)
+    with opened(chromium, locale=locale) as screen:
+        load(screen, f"{site}/")
+        assert screen.page.evaluate("document.documentElement.lang") == code
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("viewport", [WIDE, NARROW], ids=["1280", "375"])
+def test_arabic_has_no_horizontal_overflow(
+    chromium: Browser, site: str, viewport: dict[str, int]
+) -> None:
+    sentences(site, "ar")
+    with opened(chromium, viewport=viewport) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        assert page.evaluate("document.documentElement.dir") == "rtl"
+        assert_no_overflow(page, "first view")
+        run_scenario(page)
+        assert_no_overflow(page, "result")
+        compare_scenarios(page)
+        assert_no_overflow(page, "comparison")
+        screen.assert_quiet()
+
+
+def test_value_in_an_arabic_sentence_is_drawn_in_its_place(chromium: Browser, site: str) -> None:
+    """The name of the scenario ends with the Latin letter B, and the count follows it.
+
+    Without the isolation of each value the browser draws the letter, the closing mark and the
+    count as one run from left to right, and the count stands inside the name.
+    """
+    arabic = sentences(site, "ar")
+    assert arabic[f"scenario.{SCENARIO}.name"].endswith(" B")
+    sentence = "\u00ab{scenario}\u00bb {count} \u0645\u0642\u0637\u0639."
+    for key in arabic:
+        if key.startswith("status.run.complete.detail#"):
+            arabic[key] = sentence
+    with opened(chromium, pseudo=arabic) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        run_scenario(page)
+        found = page.evaluate(NAME_AND_COUNT)
+        assert "\u2068" in found["text"] and "\u2069" in found["text"], found["text"]
+        mark, number = found["mark"], found["number"]
+        below = number["top"] >= mark["bottom"] - 1
+        # In a line that reads from right to left, what comes after stands to the left.
+        assert below or number["right"] <= mark["left"] + 1, found
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_sentence_of_the_server_is_marked_as_english(
+    chromium: Browser, site: str, code: str
+) -> None:
+    sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        run_scenario(screen.page)
+        cells = screen.page.evaluate(SERVER_SENTENCES)
+        assert cells, "The table of events and alarms has no sentence of the server."
+        for cell in cells:
+            assert (cell["dir"], cell["lang"]) == ("auto", "en"), cell
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_picture_of_the_page_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, code: str, tmp_path: Path
+) -> None:
+    """A full-page picture at 1280 pixels, with a result and a comparison on the page."""
+    sentences(site, code)
+    folder = Path(SCREENSHOTS) if SCREENSHOTS else tmp_path
+    folder.mkdir(parents=True, exist_ok=True)
+    with opened(chromium, viewport=WIDE) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        run_scenario(page)
+        compare_scenarios(page)
+        target = folder / f"page-{code}-1280.png"
+        page.screenshot(path=str(target), full_page=True)
+        assert target.stat().st_size > 10_000
+        screen.assert_quiet()
+    if not SCREENSHOTS:
+        shutil.rmtree(tmp_path, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------------------------
+# The machinery, with a pseudo language in place of the files
+# --------------------------------------------------------------------------------------------
+
+
+def test_every_text_comes_from_the_language_file_or_is_data(
+    chromium: Browser, site: str, english: dict[str, str], answered: set[str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        assert page.locator("h1").inner_text() == f"{OPEN}{english['hero.title']}{CLOSE}"
+        assert_marked(screen, answered, "first view")
+
+        run_scenario(page)
+        page.click("#metric-unserved ~ details > summary")
+        assert_marked(screen, answered, "result")
+        # A number has Latin digits, also in a language that has digits of its own.
+        digits = page.evaluate("document.body.innerText.match(/\\p{Nd}/gu) || []")
+        assert digits
+        assert set(digits) <= set("0123456789"), sorted(set(digits))
+
+        page.click("#replay-button")
+        wait_until_idle(page)
+        page.wait_for_selector("#status-panel.status-success")
+        assert_marked(screen, answered, "replay")
+
+        compare_scenarios(page)
+        assert_marked(screen, answered, "comparison")
+        screen.assert_quiet()
+
+
+def test_refusal_shows_a_translated_heading_and_the_sentence_of_the_server(
+    chromium: Browser, site: str, english: dict[str, str], answered: set[str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang=de")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(
+                status=404, content_type="application/problem+json", body=json.dumps(REFUSAL)
+            ),
+        )
+        page.select_option("#scenario-select", SCENARIO)
+        page.click("#run-button")
+        page.wait_for_selector("#status-panel.status-error")
+        heading = page.locator("#status-title").inner_text()
+        assert heading == f"{OPEN}{english['status.run.failed.title']}{CLOSE}"
+        detail = page.locator("#status-detail [dir='auto']")
+        assert detail.inner_text() == f"404 Not Found: {REFUSAL['detail']}"
+        assert detail.get_attribute("lang") == "en"
+        assert_marked(screen, answered, "refusal")
+        # The browser logs the answer 404 as an error of its own, and nothing else.
+        assert all("404" in complaint for complaint in screen.complaints), screen.complaints
+        assert page.evaluate("window.__violations") == []
+
+
+def test_answer_that_is_not_json_is_reported_in_the_language(
+    chromium: Browser, site: str, english: dict[str, str], answered: set[str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang=de")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(status=200, content_type="text/plain", body="plain"),
+        )
+        page.select_option("#scenario-select", SCENARIO)
+        page.click("#run-button")
+        page.wait_for_selector("#status-panel.status-error")
+        assert page.locator("#status-detail").inner_text() == (
+            f"{OPEN}{english['error.api.not_json']}{CLOSE}"
+        )
+        assert_marked(screen, answered, "answer that is not JSON")
+        screen.assert_quiet()
+
+
+def test_empty_catalog_is_reported_in_the_language(
+    chromium: Browser, site: str, english: dict[str, str], answered: set[str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang=de")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json", body='{"scenarios": []}'
+            ),
+        )
+        page.click("#refresh-button")
+        page.wait_for_selector("#status-panel.status-warning")
+        assert_marked(screen, answered, "empty catalog")
+        screen.assert_quiet()
+
+
+UNREADABLE = {
+    "404": lambda route: route.fulfill(
+        status=404, content_type="application/json", body='{"detail": "Not Found"}'
+    ),
+    "not JSON": lambda route: route.fulfill(
+        status=200, content_type="application/json", body="<html>"
+    ),
+    "failed": lambda route: route.abort(),
+}
+TEXT_UNAVAILABLE = "The text of the page could not be loaded. Reload the page."
+
+
+def asked_for(screen: Screen, name: str) -> int:
+    return len([address for address in screen.requests if address.endswith(f"/locales/{name}")])
+
+
+def wait_until_asked(screen: Screen, name: str, times: int) -> None:
+    deadline = time.monotonic() + 30
+    while asked_for(screen, name) < times:
+        assert time.monotonic() < deadline, name
+        screen.page.wait_for_timeout(50)
+
+
+def assert_only_the_failed_request_is_reported(screen: Screen) -> None:
+    for complaint in screen.complaints:
+        assert "Failed to load resource" in complaint, screen.complaints
+    assert screen.page.evaluate("window.__violations") == []
+
+
+@pytest.mark.parametrize("fault", list(UNREADABLE))
+def test_language_whose_file_cannot_be_read_leaves_the_page_in_the_language_in_use(
+    chromium: Browser, site: str, fault: str
+) -> None:
+    spanish = sentences(site, "es")
+    stored = f"window.localStorage.getItem({json.dumps(STORAGE_KEY)})"
+    with opened(chromium, stored="es") as screen:
+        page = screen.page
+        page.route("**/locales/ar.json", UNREADABLE[fault])
+        load(screen, f"{site}/")
+        wait_for_language(page, "es")
+        assert page.is_hidden("#language-note")
+
+        page.select_option("#language-select", "ar")
+        page.wait_for_selector("#language-note:not([hidden])")
+        assert page.locator("#language-note").inner_text() == spanish["language.unavailable"]
+        assert page.evaluate("document.documentElement.lang") == "es"
+        assert page.evaluate("document.documentElement.dir") == "ltr"
+        assert page.input_value("#language-select") == "es"
+        assert page.evaluate(stored) == "es"
+        assert asked_for(screen, "ar.json") == 1
+
+        # The failure is not kept: the same choice asks for the file again.
+        page.select_option("#language-select", "ar")
+        wait_until_asked(screen, "ar.json", 2)
+        wait_for(page, "document.querySelector('#language-select').value === 'es'")
+        assert page.evaluate(stored) == "es"
+
+        page.unroute("**/locales/ar.json")
+        page.select_option("#language-select", "ar")
+        wait_for_language(page, "ar")
+        assert page.is_hidden("#language-note")
+        assert page.evaluate("document.documentElement.dir") == "rtl"
+        assert page.evaluate(stored) == "ar"
+        assert_only_the_failed_request_is_reported(screen)
+
+
+def test_language_of_the_address_whose_file_cannot_be_read_gives_the_page_in_english(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium) as screen:
+        page = screen.page
+        page.route("**/locales/de.json", lambda route: route.fulfill(status=503, body=""))
+        load(screen, f"{site}/?lang=de")
+        page.wait_for_selector("#language-note:not([hidden])")
+        assert page.locator("#language-note").inner_text() == english["language.unavailable"]
+        assert page.evaluate("document.documentElement.lang") == "en"
+        assert page.evaluate("document.documentElement.dir") == "ltr"
+        assert page.input_value("#language-select") == "en"
+        assert page.evaluate(f"window.localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+        assert_only_the_failed_request_is_reported(screen)
+
+
+def test_english_file_that_cannot_be_read_is_said_in_plain_words_and_a_reload_recovers(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium) as screen:
+        page = screen.page
+        page.route("**/locales/en.json", lambda route: route.fulfill(status=503, body=""))
+        page.goto(f"{site}/", wait_until="load")
+        page.wait_for_selector("#language-note:not([hidden])")
+        assert page.locator("#language-note").inner_text() == TEXT_UNAVAILABLE
+        assert page.is_disabled("#language-select")
+        assert page.is_disabled("#refresh-button")
+        assert page.is_disabled("#run-button")
+        # Nothing that a reader can see in this state can be used.
+        live = "button:enabled:visible, select:enabled:visible, input:enabled:visible"
+        assert page.locator(live).count() == 0
+        shown = page.locator("body").inner_text()
+        assert [key for key in english if key in shown] == []
+
+        page.unroute("**/locales/en.json")
+        page.reload(wait_until="load")
+        page.wait_for_selector("#status-panel.status-success")
+        assert page.is_hidden("#language-note")
+        assert page.is_enabled("#language-select")
+        assert page.is_enabled("#refresh-button")
+        assert page.locator("#results-title").text_content() == english["results.title"]
+        assert_only_the_failed_request_is_reported(screen)
+
+
+def test_selector_is_in_the_header_and_lists_the_seven_languages(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        options = page.locator("header #language-select option")
+        listed = [
+            (option.get_attribute("value"), option.inner_text(), option.get_attribute("lang"))
+            for option in options.all()
+        ]
+        assert listed == [(code, name, code) for code, (name, _) in LANGUAGES.items()]
+        label = page.locator('header label[for="language-select"]')
+        assert label.is_visible()
+        assert label.inner_text().strip() == english["language.label"]
+        assert label.locator("svg[aria-hidden='true']").count() == 1
+        screen.assert_quiet()
+
+
+def test_selector_is_used_with_the_keyboard_alone(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        for _ in range(4):
+            page.keyboard.press("Tab")
+            if page.evaluate("document.activeElement.id") == "language-select":
+                break
+        assert page.evaluate("document.activeElement.id") == "language-select"
+        page.keyboard.press("ArrowDown")
+        wait_for_language(page, "es")
+        assert page.locator("h1").inner_text() == f"{OPEN}{english['hero.title']}{CLOSE}"
+        assert page.evaluate("document.activeElement.id") == "language-select"
+        screen.assert_quiet()
+
+
+def test_change_of_language_redraws_the_page_and_keeps_what_the_reader_had(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        run_scenario(page)
+        page.click("#metric-unserved ~ details > summary")
+        page.evaluate("window.__same_document = true")
+        position = page.input_value("#timeline-slider")
+        before = page.locator("#timeline-output").inner_text()
+        assert OPEN not in before
+
+        page.select_option("#language-select", "ar")
+        wait_for_language(page, "ar")
+
+        assert page.evaluate("window.__same_document") is True
+        assert page.evaluate("document.documentElement.dir") == "rtl"
+        assert page.is_visible("#results")
+        assert page.input_value("#scenario-select") == SCENARIO
+        assert page.input_value("#timeline-slider") == position
+        assert page.evaluate("document.querySelector('#metric-unserved ~ details').open") is True
+        after = page.locator("#timeline-output").inner_text()
+        # In a page that reads from right to left each value of the sentence is isolated.
+        assert "\u2068" in after and "\u2069" in after
+        assert after.replace("\u2068", "").replace("\u2069", "") == f"{OPEN}{before}{CLOSE}"
+        assert page.locator("#results-title").inner_text() == (
+            f"{OPEN}{english['results.title']}{CLOSE}"
+        )
+        assert page.locator("#provenance-run").inner_text().startswith("run-")
+
+        page.select_option("#language-select", "en")
+        wait_for_language(page, "en")
+        assert page.locator("#timeline-output").inner_text() == before
+        assert page.evaluate("document.documentElement.dir") == "ltr"
+        screen.assert_quiet()
+
+
+def test_nothing_about_the_language_is_sent_to_the_server(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        page.select_option("#language-select", "th")
+        wait_for_language(page, "th")
+        run_scenario(page)
+        sent = [address.removeprefix(site) for address in screen.requests]
+        assert "/locales/th.json" in sent
+        assert f"/api/v1/reference-scenarios/{SCENARIO}/runs" in sent
+        for address in sent:
+            if not address.startswith("/locales/"):
+                assert "th" not in address.split("/") and "lang" not in address, address
+        screen.assert_quiet()
+
+
+def test_page_in_english_is_laid_out_as_before(chromium: Browser, site: str) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/")
+        page = screen.page
+        kicker = page.evaluate(STYLE, ".section-kicker")
+        assert kicker["transform"] == "uppercase"
+        assert kicker["spacing"] > 0
+        assert kicker["direction"] == "ltr"
+        assert abs(page.evaluate(STYLE, "h1")["leading"] - 1.08) < 0.01
+        assert abs(page.evaluate(STYLE, ".hero-copy")["leading"] - 1.5) < 0.01
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", ["ar", "hi", "th", "zh-Hans"])
+def test_script_that_is_not_latin_has_no_capitals_and_no_letter_spacing(
+    chromium: Browser, site: str, english: dict[str, str], code: str
+) -> None:
+    with opened(chromium, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        run_scenario(page)
+        for selector in (".section-kicker", ".kpi-label", "th", "h1", ".provenance-grid dt"):
+            style = page.evaluate(STYLE, selector)
+            assert style["transform"] == "none", selector
+            assert style["spacing"] == 0, selector
+            assert style["italic"] == "normal", selector
+        if code != "zh-Hans":
+            for selector in ("h1", "h2", ".hero-copy", ".button", ".state-badge", ".kpi-value"):
+                assert page.evaluate(STYLE, selector)["leading"] >= 1.59, selector
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("viewport", [WIDE, NARROW], ids=["1280", "375"])
+def test_page_is_mirrored_from_right_to_left_without_overflow(
+    chromium: Browser, site: str, english: dict[str, str], viewport: dict[str, int]
+) -> None:
+    with opened(chromium, viewport=viewport, pseudo=marked(english)) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        assert page.evaluate("document.documentElement.dir") == "rtl"
+        assert_no_overflow(page, "first view")
+        run_scenario(page)
+        assert_no_overflow(page, "result")
+        assert page.evaluate(STYLE, "th")["direction"] == "rtl"
+        assert page.evaluate(STYLE, "th")["align"] in ("start", "right")
+        # The drawing, the timeline, the bars and the values keep left to right.
+        for selector in (
+            ".topology-frame",
+            "#timeline-slider",
+            ".timeline-axis",
+            ".chart-track",
+            "#ups-meter",
+            "#metric-demanded",
+            "#provenance-computation",
+        ):
+            assert page.evaluate(STYLE, selector)["direction"] == "ltr", selector
+        heading = page.locator("#results-title").bounding_box()
+        assert heading is not None
+        assert heading["x"] + heading["width"] > viewport["width"] / 2
+        compare_scenarios(page)
+        assert_no_overflow(page, "comparison")
+        screen.assert_quiet()
+
+
+BOXES = """
+[...document.querySelectorAll('#topology-diagram g')].map((group) => {
+  const frame = group.querySelector('rect');
+  const edges = (element) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  };
+  return {
+    name: group.querySelector('.topology-label').textContent,
+    scale: frame.getBoundingClientRect().width / Number(frame.getAttribute('width')),
+    box: edges(frame),
+    symbol: edges(group.querySelector('.topology-symbol')),
+    label: edges(group.querySelector('.topology-label')),
+  };
+})
+"""
+
+MOVE_TIMELINE = """
+(() => {
+  const slider = document.querySelector('#timeline-slider');
+  slider.value = String(Math.round(Number(slider.max) * %s));
+  slider.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+})()
+"""
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_symbol_and_name_of_a_box_of_the_drawing_do_not_meet(
+    chromium: Browser, site: str, code: str
+) -> None:
+    """In each box the state symbol and the name stand apart, and both lie inside the box."""
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        for share in (0, 0.3, 0.62, 0.9):
+            page.evaluate(MOVE_TIMELINE % share)
+            boxes = page.evaluate(BOXES)
+            assert len(boxes) == 5, boxes
+            for found in boxes:
+                where = f"{code} at {share}: {found}"
+                box, symbol, label = found["box"], found["symbol"], found["label"]
+                gap = 4 * found["scale"]
+                assert symbol["right"] > symbol["left"] and label["right"] > label["left"], where
+                apart = (
+                    symbol["right"] + gap <= label["left"] or label["right"] + gap <= symbol["left"]
+                )
+                assert apart, where
+                for text in (symbol, label):
+                    assert text["left"] >= box["left"] - 0.5, where
+                    assert text["right"] <= box["right"] + 0.5, where
+                    assert text["top"] >= box["top"] - 0.5, where
+                    assert text["bottom"] <= box["bottom"] + 0.5, where
+        screen.assert_quiet()
+
+
+# A share of the scenario as each language writes it: German and Spanish put a space that does
+# not break before the sign, and English none.
+PERCENTAGES = {
+    "de": r"[0-9]+(,[0-9]+)?\u00a0%",
+    "en": r"[0-9]+(\.[0-9]+)?%",
+    "es": r"[0-9]+(,[0-9]+)?\u00a0%",
+}
+
+
+@pytest.mark.parametrize("code", sorted(PERCENTAGES))
+def test_share_of_the_scenario_is_written_as_the_language_writes_a_percentage(
+    chromium: Browser, site: str, code: str
+) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        shown = page.locator("#metric-ratio").text_content() or ""
+        assert re.fullmatch(PERCENTAGES[code], shown), (code, shown)
+        screen.assert_quiet()
+
+
+NAMES_OF_THE_BOXES = """
+[...document.querySelectorAll('#topology-diagram .topology-line')].map((line) => {
+  const text = line.textContent;
+  const last = (pattern) => {
+    for (let index = text.length - 1; index >= 0; index -= 1) {
+      if (pattern.test(text[index])) {
+        return index;
+      }
+    }
+    return -1;
+  };
+  const edges = (index) => {
+    if (index < 0) {
+      return null;
+    }
+    const box = line.getExtentOfChar(index);
+    return { left: box.x, right: box.x + box.width };
+  };
+  return {
+    text,
+    symbol: edges(0),
+    word: edges(text.search(/[\\u0600-\\u06FF]/)),
+    letter: edges(last(/[A-Za-z]/)),
+  };
+})
+"""
+
+
+def test_name_of_a_box_in_arabic_is_drawn_in_its_reading_order(
+    chromium: Browser, site: str
+) -> None:
+    """The name of a source or of a path ends with the Latin letter of the path.
+
+    The drawing keeps left to right. Without an isolation of the name the browser draws that
+    letter at the right of the Arabic word, where the name begins, and it reads as "A source".
+    """
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        wait_for_language(page, "ar")
+        run_scenario(page)
+        names = [
+            found
+            for found in page.evaluate(NAMES_OF_THE_BOXES)
+            if found["word"] and found["letter"]
+        ]
+        assert names, "No name of the drawing has an Arabic word and a Latin letter."
+        for found in names:
+            # In a name that reads from right to left, what comes later stands to the left.
+            assert found["letter"]["right"] <= found["word"]["left"] + 0.5, found
+            # The state symbol keeps its place, at the left of the whole name.
+            assert found["symbol"]["right"] <= found["letter"]["left"] + 0.5, found
+        screen.assert_quiet()

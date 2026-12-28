@@ -57,6 +57,9 @@ Issues = "https://github.com/NishikawaButterfly/dc-twin/issues"
 build = ["hatchling==1.33.0"]
 # Lists the packages of an installation as a bill of materials, for a release.
 sbom = ["cyclonedx-bom==9.0.2"]
+# Opens the page in Chromium, for the tests marked browser. It is not in the test extra, because
+# one CI job runs those tests, and they need a browser that Playwright downloads.
+browser = ["playwright==1.66.1"]
 
 [tool.hatch.version]
 path = "src/dc_twin/version.py"
@@ -93,10 +96,13 @@ mypy_path = "src"
 warn_unreachable = true
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers -ra"
+# The tests that open the page in a browser are left out: they need the Chromium that
+# `playwright install chromium` downloads. `pytest -m browser` runs them, as one CI job does.
+addopts = "--strict-config --strict-markers -ra -m 'not browser'"
 testpaths = ["tests"]
 markers = [
   "integration: requires PostgreSQL",
+  "browser: opens the page in Chromium; needs the browser group",
 ]
 
 [tool.coverage.run]

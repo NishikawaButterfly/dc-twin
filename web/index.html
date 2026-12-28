@@ -1,58 +1,64 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="Read-only interface for deterministic, synthetic data-center electrical capacity simulations."
-    />
+    <!-- The script writes the description, the title and every sentence from a language file. -->
+    <meta name="description" content="" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#102a43" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
-    <title>dc-twin electrical simulator</title>
+    <title>dc-twin</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
-    <script src="./app.js" defer></script>
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#main-content">Skip to simulation results</a>
+    <a class="skip-link" href="#main-content" data-i18n="skip.link"></a>
 
     <header class="site-header">
       <div class="header-inner">
-        <div class="brand" aria-label="dc-twin electrical simulator">
+        <div class="brand" data-i18n-attr="aria-label:header.brand.label">
           <span class="brand-mark" aria-hidden="true">DT</span>
           <span>
-            <strong>Electrical Simulator</strong>
-            <small>Deterministic capacity simulation</small>
+            <strong data-i18n="header.brand.name"></strong>
+            <small data-i18n="header.brand.tagline"></small>
           </span>
         </div>
-        <div class="environment-badge"><span aria-hidden="true">●</span> Synthetic reference model</div>
+        <div class="header-tools">
+          <div class="environment-badge">
+            <span aria-hidden="true">●</span> <span data-i18n="header.badge"></span>
+          </div>
+          <div class="language-picker">
+            <label for="language-select">
+              <svg class="language-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3c2.7 2.9 2.7 15.1 0 18M12 3c-2.7 2.9-2.7 15.1 0 18" />
+              </svg>
+              <span data-i18n="language.label"></span>
+            </label>
+            <select id="language-select" autocomplete="off"></select>
+            <p id="language-note" class="language-note" role="status" hidden></p>
+          </div>
+        </div>
       </div>
     </header>
 
     <main id="main-content" class="page-shell" tabindex="-1">
       <section class="hero" aria-labelledby="page-title">
         <div>
-          <p class="eyebrow">Data center resilience analysis</p>
-          <h1 id="page-title">Understand capacity through every modeled event.</h1>
-          <p class="hero-copy">
-            Run a deterministic reference scenario, inspect the electrical-path state at each
-            transition, and trace every result to its model version and input hashes.
-          </p>
+          <p class="eyebrow" data-i18n="hero.eyebrow"></p>
+          <h1 id="page-title" data-i18n="hero.title"></h1>
+          <p class="hero-copy" data-i18n="hero.copy"></p>
         </div>
         <aside class="scope-notice" aria-labelledby="scope-title">
           <div class="scope-icon" aria-hidden="true">i</div>
           <div>
-            <h2 id="scope-title">Model scope</h2>
-            <p>
-              This read-only tool uses synthetic data and a simplified active-power capacity
-              model. It is not AC power flow, a protection or coordination study, equipment
-              certification, or a live control system.
-            </p>
+            <h2 id="scope-title" data-i18n="scope.title"></h2>
+            <p data-i18n="scope.text"></p>
           </div>
         </aside>
       </section>
@@ -60,27 +66,29 @@
       <section class="control-panel" aria-labelledby="run-title">
         <div class="control-heading">
           <div>
-            <p class="section-kicker">Reference scenario</p>
-            <h2 id="run-title">Select and run</h2>
+            <p class="section-kicker" data-i18n="run.kicker"></p>
+            <h2 id="run-title" data-i18n="run.title"></h2>
           </div>
           <button id="refresh-button" class="button button-quiet" type="button">
-            <span aria-hidden="true">↻</span> Refresh list
+            <span aria-hidden="true">↻</span> <span data-i18n="run.refresh"></span>
           </button>
         </div>
 
         <div class="control-grid">
           <div class="field">
-            <label for="scenario-select">Scenario</label>
+            <label for="scenario-select" data-i18n="run.scenario.label"></label>
             <select id="scenario-select" aria-describedby="scenario-description" disabled>
-              <option value="">Loading reference scenarios…</option>
+              <option value="" data-i18n="run.scenario.loading"></option>
             </select>
-            <p id="scenario-description" class="field-help">
-              Scenario details will appear after the reference catalog loads.
-            </p>
+            <p
+              id="scenario-description"
+              class="field-help"
+              data-i18n="run.scenario.pending"
+            ></p>
           </div>
           <div class="run-actions">
             <button id="run-button" class="button button-primary" type="button" disabled>
-              <span aria-hidden="true">▶</span> Run scenario
+              <span aria-hidden="true">▶</span> <span data-i18n="run.button"></span>
             </button>
             <button
               id="replay-button"
@@ -89,26 +97,24 @@
               aria-describedby="replay-help"
               disabled
             >
-              <span aria-hidden="true">⟳</span> Replay and verify
+              <span aria-hidden="true">⟳</span> <span data-i18n="run.replay"></span>
             </button>
-            <p id="replay-help" class="field-help">
-              Replay compares deterministic computation hashes for the same scenario.
-            </p>
+            <p id="replay-help" class="field-help" data-i18n="run.replay.help"></p>
           </div>
         </div>
 
         <div class="compare-grid" role="group" aria-labelledby="compare-title">
-          <h3 id="compare-title" class="compare-title">Compare two scenarios</h3>
+          <h3 id="compare-title" class="compare-title" data-i18n="compare.title"></h3>
           <div class="field">
-            <label for="compare-select-a">Scenario A</label>
+            <label for="compare-select-a" data-i18n="compare.a.label"></label>
             <select id="compare-select-a" disabled>
-              <option value="">Loading reference scenarios…</option>
+              <option value="" data-i18n="run.scenario.loading"></option>
             </select>
           </div>
           <div class="field">
-            <label for="compare-select-b">Scenario B</label>
+            <label for="compare-select-b" data-i18n="compare.b.label"></label>
             <select id="compare-select-b" disabled>
-              <option value="">Loading reference scenarios…</option>
+              <option value="" data-i18n="run.scenario.loading"></option>
             </select>
           </div>
           <div class="run-actions">
@@ -119,91 +125,89 @@
               aria-describedby="compare-help"
               disabled
             >
-              <span aria-hidden="true">⇄</span> Compare runs
+              <span aria-hidden="true">⇄</span> <span data-i18n="compare.button"></span>
             </button>
-            <p id="compare-help" class="field-help">
-              Both scenarios run sequentially and their outcomes appear side by side.
-            </p>
+            <p id="compare-help" class="field-help" data-i18n="compare.help"></p>
           </div>
         </div>
 
         <div id="status-panel" class="status-panel status-loading" role="status" aria-live="polite">
           <span id="status-symbol" class="status-symbol" aria-hidden="true">…</span>
           <div>
-            <strong id="status-title">Loading scenario catalog</strong>
-            <p id="status-detail">Connecting to the read-only simulation API.</p>
+            <strong id="status-title"></strong>
+            <p id="status-detail"></p>
           </div>
         </div>
       </section>
 
       <section id="empty-state" class="empty-state" aria-labelledby="empty-title">
-        <div class="empty-diagram" aria-hidden="true">
-          <span>A</span><i></i><b>LOAD</b><i></i><span>B</span>
+        <div class="empty-diagram" dir="ltr" aria-hidden="true">
+          <span>A</span><i></i><b data-i18n="empty.diagram.load"></b><i></i><span>B</span>
         </div>
-        <h2 id="empty-title">No simulation result yet</h2>
-        <p>Select a reference scenario and run it to inspect service, topology, and event evidence.</p>
+        <h2 id="empty-title" data-i18n="empty.title"></h2>
+        <p data-i18n="empty.text"></p>
       </section>
 
       <div id="results" class="results" hidden>
         <section class="results-heading" aria-labelledby="results-title">
           <div>
-            <p class="section-kicker">Simulation result</p>
-            <h2 id="results-title">Scenario outcome</h2>
+            <p class="section-kicker" data-i18n="results.kicker"></p>
+            <h2 id="results-title" data-i18n="results.title"></h2>
             <p id="result-summary" class="result-summary"></p>
           </div>
-          <div class="download-actions" aria-label="Download simulation evidence">
+          <div class="download-actions" data-i18n-attr="aria-label:download.label">
             <button id="download-json" class="button button-secondary" type="button">
-              <span aria-hidden="true">↓</span> Result JSON
+              <span aria-hidden="true">↓</span> <span data-i18n="download.json"></span>
             </button>
             <button id="download-csv" class="button button-secondary" type="button">
-              <span aria-hidden="true">↓</span> Telemetry CSV
+              <span aria-hidden="true">↓</span> <span data-i18n="download.csv"></span>
             </button>
           </div>
         </section>
 
-        <section class="kpi-grid" aria-label="Scenario-level energy metrics">
+        <section class="kpi-grid" data-i18n-attr="aria-label:kpi.label">
           <article class="kpi-card">
-            <p class="kpi-label">Demanded energy</p>
-            <p id="metric-demanded" class="kpi-value">—</p>
-            <p class="kpi-context">Across this modeled scenario only</p>
+            <p class="kpi-label" data-i18n="kpi.demanded.label"></p>
+            <p id="metric-demanded" class="kpi-value" dir="ltr">—</p>
+            <p class="kpi-context" data-i18n="kpi.demanded.context"></p>
             <details class="explanation">
-              <summary>Why this value?</summary>
+              <summary data-i18n="kpi.why"></summary>
               <p id="explain-demanded"></p>
             </details>
           </article>
           <article class="kpi-card">
-            <p class="kpi-label">Served energy</p>
-            <p id="metric-served" class="kpi-value">—</p>
-            <p class="kpi-context">Delivered by modeled available paths</p>
+            <p class="kpi-label" data-i18n="kpi.served.label"></p>
+            <p id="metric-served" class="kpi-value" dir="ltr">—</p>
+            <p class="kpi-context" data-i18n="kpi.served.context"></p>
             <details class="explanation">
-              <summary>Why this value?</summary>
+              <summary data-i18n="kpi.why"></summary>
               <p id="explain-served"></p>
             </details>
           </article>
           <article class="kpi-card kpi-alert">
-            <p class="kpi-label">Unserved energy</p>
-            <p id="metric-unserved" class="kpi-value">—</p>
-            <p class="kpi-context">Demand not served in this scenario</p>
+            <p class="kpi-label" data-i18n="kpi.unserved.label"></p>
+            <p id="metric-unserved" class="kpi-value" dir="ltr">—</p>
+            <p class="kpi-context" data-i18n="kpi.unserved.context"></p>
             <details class="explanation">
-              <summary>Why this value?</summary>
+              <summary data-i18n="kpi.why"></summary>
               <p id="explain-unserved"></p>
             </details>
           </article>
           <article class="kpi-card">
-            <p class="kpi-label">Scenario service ratio</p>
-            <p id="metric-ratio" class="kpi-value">—</p>
-            <p class="kpi-context">Not a site-availability or SLA claim</p>
+            <p class="kpi-label" data-i18n="kpi.ratio.label"></p>
+            <p id="metric-ratio" class="kpi-value" dir="ltr">—</p>
+            <p class="kpi-context" data-i18n="kpi.ratio.context"></p>
             <details class="explanation">
-              <summary>Why this value?</summary>
+              <summary data-i18n="kpi.why"></summary>
               <p id="explain-ratio"></p>
             </details>
           </article>
           <article class="kpi-card">
-            <p class="kpi-label">Modeled redundancy state</p>
+            <p class="kpi-label" data-i18n="kpi.redundancy.label"></p>
             <p id="metric-redundancy" class="kpi-value kpi-value-text">—</p>
-            <p class="kpi-context">Scenario state, not certification</p>
+            <p class="kpi-context" data-i18n="kpi.redundancy.context"></p>
             <details class="explanation">
-              <summary>Why this value?</summary>
+              <summary data-i18n="kpi.why"></summary>
               <p id="explain-redundancy"></p>
             </details>
           </article>
@@ -212,106 +216,119 @@
         <section class="panel timeline-panel" aria-labelledby="timeline-title">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">Deterministic replay</p>
-              <h2 id="timeline-title">Timeline position</h2>
+              <p class="section-kicker" data-i18n="timeline.kicker"></p>
+              <h2 id="timeline-title" data-i18n="timeline.title"></h2>
             </div>
             <output id="timeline-output" for="timeline-slider">—</output>
           </div>
-          <label class="sr-only" for="timeline-slider">Simulation timeline step</label>
-          <input id="timeline-slider" type="range" min="0" max="0" step="1" value="0" disabled />
-          <div class="timeline-axis" aria-hidden="true">
-            <span>Scenario start</span>
-            <span>Scenario end</span>
+          <label class="sr-only" for="timeline-slider" data-i18n="timeline.slider.label"></label>
+          <!-- The timeline runs from left to right in every language. -->
+          <input
+            id="timeline-slider"
+            type="range"
+            min="0"
+            max="0"
+            step="1"
+            value="0"
+            dir="ltr"
+            disabled
+          />
+          <div class="timeline-axis" dir="ltr" aria-hidden="true">
+            <span data-i18n="timeline.start"></span>
+            <span data-i18n="timeline.end"></span>
           </div>
-          <div id="timeline-state" class="timeline-state">
-            Select a timeline position to inspect modeled state.
-          </div>
+          <div id="timeline-state" class="timeline-state" data-i18n="timeline.hint"></div>
         </section>
 
         <div class="two-column-layout">
           <section class="panel topology-panel" aria-labelledby="topology-title">
             <div class="panel-heading">
               <div>
-                <p class="section-kicker">Modeled capacity paths</p>
-                <h2 id="topology-title">Paths A and B at selected time</h2>
+                <p class="section-kicker" data-i18n="topology.kicker"></p>
+                <h2 id="topology-title" data-i18n="topology.title"></h2>
               </div>
-              <span id="topology-status" class="state-badge state-unknown">— Unknown</span>
+              <span id="topology-status" class="state-badge state-unknown"></span>
             </div>
-            <div class="topology-frame">
+            <!-- The drawing keeps its left and its right in every language. -->
+            <div class="topology-frame" dir="ltr">
               <svg
                 id="topology-diagram"
                 viewBox="0 0 780 300"
                 role="img"
                 aria-labelledby="topology-svg-title topology-svg-description"
               >
-                <title id="topology-svg-title">Modeled electrical capacity paths</title>
-                <desc id="topology-svg-description">
-                  Current states for capacity paths A and B and the modeled critical load.
-                </desc>
+                <title id="topology-svg-title" data-i18n="topology.svg.title"></title>
+                <desc
+                  id="topology-svg-description"
+                  data-i18n="topology.svg.description.initial"
+                ></desc>
               </svg>
             </div>
-            <p class="panel-note">
-              This drawing has one fixed layout: two paths and one box for all loads. It is not
-              drawn from the design of the result. A source counts for path A or B when
-              <code>a</code> or <code>b</code> is one of the parts of its ID between hyphens, as in
-              <code>utility-a</code>. A bus that both paths share and a third source do not appear.
-            </p>
-            <p class="panel-note">
-              The drawing reports modeled logical state and active-power capacity. It does not
-              establish voltage, fault current, selectivity, or physical switching safety.
-            </p>
+            <p
+              class="panel-note"
+              data-i18n="topology.note.layout"
+              data-i18n-code="a:a b:b example:utility-a"
+            ></p>
+            <p class="panel-note" data-i18n="topology.note.scope"></p>
           </section>
 
           <section class="panel chart-panel" aria-labelledby="capacity-title">
             <div class="panel-heading">
               <div>
-                <p class="section-kicker">Selected interval</p>
-                <h2 id="capacity-title">Served versus unserved load</h2>
+                <p class="section-kicker" data-i18n="chart.kicker"></p>
+                <h2 id="capacity-title" data-i18n="chart.title"></h2>
               </div>
             </div>
             <div
               id="load-chart"
               class="load-chart"
               role="img"
-              aria-label="No selected interval load data"
+              data-i18n-attr="aria-label:chart.label.empty"
             >
-              <div class="chart-track">
+              <div class="chart-track" dir="ltr">
                 <div id="served-bar" class="chart-segment served-bar"></div>
                 <div id="unserved-bar" class="chart-segment unserved-bar"></div>
               </div>
               <div class="chart-legend">
-                <span><i class="legend-key served-key" aria-hidden="true"></i> Served</span>
-                <strong id="served-now">—</strong>
-                <span><i class="legend-key unserved-key" aria-hidden="true"></i> Unserved</span>
-                <strong id="unserved-now">—</strong>
-                <span><i class="legend-key demand-key" aria-hidden="true"></i> Demanded</span>
-                <strong id="demanded-now">—</strong>
+                <span>
+                  <i class="legend-key served-key" aria-hidden="true"></i>
+                  <span data-i18n="chart.served"></span>
+                </span>
+                <strong id="served-now" dir="ltr">—</strong>
+                <span>
+                  <i class="legend-key unserved-key" aria-hidden="true"></i>
+                  <span data-i18n="chart.unserved"></span>
+                </span>
+                <strong id="unserved-now" dir="ltr">—</strong>
+                <span>
+                  <i class="legend-key demand-key" aria-hidden="true"></i>
+                  <span data-i18n="chart.demanded"></span>
+                </span>
+                <strong id="demanded-now" dir="ltr">—</strong>
               </div>
             </div>
 
             <div class="ups-card">
               <div class="ups-heading">
                 <div>
-                  <p class="kpi-label">Aggregate modeled UPS energy</p>
-                  <p id="ups-now" class="ups-value">—</p>
+                  <p class="kpi-label" data-i18n="ups.label"></p>
+                  <p id="ups-now" class="ups-value" dir="ltr">—</p>
                 </div>
-                <span id="ups-minimum" class="small-badge">Minimum: —</span>
+                <span id="ups-minimum" class="small-badge"></span>
               </div>
               <div
                 id="ups-meter"
                 class="ups-meter"
                 role="meter"
-                aria-label="Aggregate modeled UPS energy"
+                dir="ltr"
+                data-i18n-attr="aria-label:ups.label"
                 aria-valuemin="0"
                 aria-valuemax="100"
                 aria-valuenow="0"
               >
                 <span id="ups-fill"></span>
               </div>
-              <p class="panel-note">
-                The value sums reported battery-energy states. It is synthetic and
-                scenario-specific.
-              </p>
+              <p class="panel-note" data-i18n="ups.note"></p>
             </div>
           </section>
         </div>
@@ -319,58 +336,68 @@
         <section class="panel evidence-panel" aria-labelledby="evidence-title">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">Causal evidence</p>
-              <h2 id="evidence-title">Events and alarms</h2>
+              <p class="section-kicker" data-i18n="evidence.kicker"></p>
+              <h2 id="evidence-title" data-i18n="evidence.title"></h2>
             </div>
-            <span id="evidence-count" class="small-badge">0 records</span>
+            <span id="evidence-count" class="small-badge"></span>
           </div>
-          <div class="table-scroll" tabindex="0" aria-label="Scrollable events and alarms table">
+          <div class="table-scroll" tabindex="0" data-i18n-attr="aria-label:evidence.table.label">
             <table>
-              <caption class="sr-only">
-                Ordered simulation transitions and alarms, including time, category, status,
-                component, and explanation.
-              </caption>
+              <caption class="sr-only" data-i18n="evidence.table.caption"></caption>
               <thead>
                 <tr>
-                  <th scope="col">Time</th>
-                  <th scope="col">Category</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Component</th>
-                  <th scope="col">Explanation</th>
+                  <th scope="col" data-i18n="evidence.column.time"></th>
+                  <th scope="col" data-i18n="evidence.column.category"></th>
+                  <th scope="col" data-i18n="evidence.column.status"></th>
+                  <th scope="col" data-i18n="evidence.column.component"></th>
+                  <th scope="col" data-i18n="evidence.column.explanation"></th>
                 </tr>
               </thead>
               <tbody id="evidence-body"></tbody>
             </table>
           </div>
-          <p id="evidence-empty" class="inline-empty" hidden>No events or alarms were reported.</p>
+          <p id="evidence-empty" class="inline-empty" data-i18n="evidence.empty" hidden></p>
         </section>
 
         <section class="panel provenance-panel" aria-labelledby="provenance-title">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">Reproducibility</p>
-              <h2 id="provenance-title">Run provenance</h2>
+              <p class="section-kicker" data-i18n="provenance.kicker"></p>
+              <h2 id="provenance-title" data-i18n="provenance.title"></h2>
             </div>
           </div>
+          <!-- An identifier and a hash are written from left to right in every language. -->
           <dl class="provenance-grid">
-            <div><dt>Run ID</dt><dd id="provenance-run">—</dd></div>
-            <div><dt>Engine version</dt><dd id="provenance-engine">—</dd></div>
-            <div><dt>Computation hash</dt><dd id="provenance-computation">—</dd></div>
-            <div><dt>Snapshot hash</dt><dd id="provenance-snapshot">—</dd></div>
-            <div><dt>Scenario hash</dt><dd id="provenance-scenario">—</dd></div>
+            <div>
+              <dt data-i18n="provenance.run"></dt>
+              <dd id="provenance-run" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="provenance.engine"></dt>
+              <dd id="provenance-engine" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="provenance.computation"></dt>
+              <dd id="provenance-computation" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="provenance.snapshot"></dt>
+              <dd id="provenance-snapshot" dir="ltr">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="provenance.scenario"></dt>
+              <dd id="provenance-scenario" dir="ltr">—</dd>
+            </div>
           </dl>
-          <p class="panel-note">
-            Hashes identify modeled inputs and deterministic computation output. A matching hash
-            supports reproducibility; it does not validate real-world equipment or operation.
-          </p>
+          <p class="panel-note" data-i18n="provenance.note"></p>
         </section>
       </div>
 
       <div id="comparison" class="results" hidden>
         <section class="results-heading" aria-labelledby="comparison-title">
           <div>
-            <p class="section-kicker">Scenario comparison</p>
-            <h2 id="comparison-title" tabindex="-1">Side-by-side outcome</h2>
+            <p class="section-kicker" data-i18n="comparison.kicker"></p>
+            <h2 id="comparison-title" tabindex="-1" data-i18n="comparison.title"></h2>
             <p id="comparison-summary" class="result-summary"></p>
           </div>
         </section>
@@ -378,64 +405,83 @@
         <section class="panel" aria-labelledby="comparison-metrics-title">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">Per-run metrics</p>
-              <h2 id="comparison-metrics-title">Energy and service metrics</h2>
+              <p class="section-kicker" data-i18n="comparison.metrics.kicker"></p>
+              <h2 id="comparison-metrics-title" data-i18n="comparison.metrics.title"></h2>
             </div>
           </div>
-          <div class="table-scroll" tabindex="0" aria-label="Scrollable comparison metrics table">
+          <div
+            class="table-scroll"
+            tabindex="0"
+            data-i18n-attr="aria-label:comparison.metrics.table.label"
+          >
             <table class="comparison-table">
-              <caption class="sr-only">
-                Scenario-level metrics for the two compared runs, one column per run.
-              </caption>
+              <caption class="sr-only" data-i18n="comparison.metrics.caption"></caption>
               <thead>
                 <tr>
-                  <th scope="col">Metric</th>
-                  <th scope="col" id="comparison-metrics-head-a">Scenario A</th>
-                  <th scope="col" id="comparison-metrics-head-b">Scenario B</th>
+                  <th scope="col" data-i18n="comparison.column.metric"></th>
+                  <th
+                    scope="col"
+                    id="comparison-metrics-head-a"
+                    data-i18n="comparison.column.a"
+                  ></th>
+                  <th
+                    scope="col"
+                    id="comparison-metrics-head-b"
+                    data-i18n="comparison.column.b"
+                  ></th>
                 </tr>
               </thead>
               <tbody id="comparison-metrics-body"></tbody>
             </table>
           </div>
-          <p class="panel-note">
-            Each column reports one deterministic run only. The values are scenario evidence, not
-            availability or compliance claims.
-          </p>
+          <p class="panel-note" data-i18n="comparison.metrics.note"></p>
         </section>
 
         <section class="panel" aria-labelledby="comparison-milestones-title">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">Where the runs diverge</p>
-              <h2 id="comparison-milestones-title">Timeline milestones</h2>
+              <p class="section-kicker" data-i18n="comparison.milestones.kicker"></p>
+              <h2 id="comparison-milestones-title" data-i18n="comparison.milestones.title"></h2>
             </div>
           </div>
-          <div class="table-scroll" tabindex="0" aria-label="Scrollable comparison milestones table">
+          <div
+            class="table-scroll"
+            tabindex="0"
+            data-i18n-attr="aria-label:comparison.milestones.table.label"
+          >
             <table class="comparison-table">
-              <caption class="sr-only">
-                Merged UPS threshold, depletion, and restoration milestones with the modeled time
-                in each run and whether the runs align.
-              </caption>
+              <caption class="sr-only" data-i18n="comparison.milestones.caption"></caption>
               <thead>
                 <tr>
-                  <th scope="col">Milestone</th>
-                  <th scope="col" id="comparison-milestones-head-a">Scenario A</th>
-                  <th scope="col" id="comparison-milestones-head-b">Scenario B</th>
-                  <th scope="col">Alignment</th>
+                  <th scope="col" data-i18n="comparison.column.milestone"></th>
+                  <th
+                    scope="col"
+                    id="comparison-milestones-head-a"
+                    data-i18n="comparison.column.a"
+                  ></th>
+                  <th
+                    scope="col"
+                    id="comparison-milestones-head-b"
+                    data-i18n="comparison.column.b"
+                  ></th>
+                  <th scope="col" data-i18n="comparison.column.alignment"></th>
                 </tr>
               </thead>
               <tbody id="comparison-milestones-body"></tbody>
             </table>
           </div>
-          <p id="comparison-milestones-empty" class="inline-empty" hidden>
-            Neither run reported UPS low-energy, depletion, or restoration milestones.
-          </p>
+          <p
+            id="comparison-milestones-empty"
+            class="inline-empty"
+            data-i18n="comparison.milestones.empty"
+            hidden
+          ></p>
         </section>
       </div>
     </main>
 
     <footer class="site-footer">
-      <p>Read-only synthetic engineering demonstrator · No live telemetry · No control commands</p>
+      <p data-i18n="footer.text"></p>
     </footer>
   </body>
 </html>

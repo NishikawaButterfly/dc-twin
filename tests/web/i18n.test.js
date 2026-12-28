@@ -1,0 +1,287 @@
+// The language logic of the page, run by Node without a document: node --test "tests/web/*.test.js"
+import assert from "node:assert/strict";
+import test from "node:test";
+
+// The module is loaded inside each test, so a test fails on its own when the module is missing.
+const load = () => import("../../web/i18n.js");
+
+const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th"];
+
+function memoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => (values.has(key) ? values.get(key) : null),
+    setItem: (key, value) => values.set(key, String(value)),
+  };
+}
+
+test("the selector lists the seven languages in order, each under its own name", async () => {
+  const { LANGUAGES, FALLBACK_LANGUAGE, STORAGE_KEY } = await load();
+  assert.deepEqual(
+    LANGUAGES.map((language) => [language.code, language.name, language.dir]),
+    [
+      ["en", "English", "ltr"],
+      ["es", "Español", "ltr"],
+      ["zh-Hans", "简体中文", "ltr"],
+      ["ar", "العربية", "rtl"],
+      ["de", "Deutsch", "ltr"],
+      ["hi", "हिन्दी", "ltr"],
+      ["th", "ไทย", "ltr"],
+    ],
+  );
+  assert.equal(FALLBACK_LANGUAGE, "en");
+  assert.equal(STORAGE_KEY, "dc-twin.lang");
+});
+
+test("a tag of a browser gives the language of the page that fits it", async () => {
+  const { matchLanguage } = await load();
+  const cases = {
+    en: "en",
+    "en-GB": "en",
+    "es-MX": "es",
+    ES: "es",
+    "de-AT": "de",
+    "ar-EG": "ar",
+    "hi-IN": "hi",
+    "th-TH": "th",
+    "zh-Hans": "zh-Hans",
+    "zh-hans-cn": "zh-Hans",
+    " de ": "de",
+  };
+  for (const [tag, expected] of Object.entries(cases)) {
+    assert.equal(matchLanguage(tag), expected, tag);
+  }
+});
+
+test("any Chinese gives the simplified script", async () => {
+  const { matchLanguage } = await load();
+  for (const tag of ["zh", "zh-CN", "zh-TW", "zh-Hant-HK", "zh_CN", "ZH-sg"]) {
+    assert.equal(matchLanguage(tag), "zh-Hans", tag);
+  }
+});
+
+test("a tag that fits no language of the page gives none", async () => {
+  const { matchLanguage } = await load();
+  for (const tag of ["fr", "pt-BR", "", "  ", "x", "english", null, undefined, 42, {}]) {
+    assert.equal(matchLanguage(tag), null, String(tag));
+  }
+});
+
+test("the address wins over the stored choice, which wins over the browser", async () => {
+  const { chooseLanguage } = await load();
+  const browser = ["fr-FR", "th-TH", "de"];
+  assert.equal(chooseLanguage({ search: "?lang=ar", stored: "es", preferred: browser }), "ar");
+  assert.equal(chooseLanguage({ search: "?x=1&lang=zh-TW", stored: "es" }), "zh-Hans");
+  assert.equal(chooseLanguage({ search: "", stored: "es", preferred: browser }), "es");
+  assert.equal(chooseLanguage({ search: "?lang=fr", stored: "es", preferred: browser }), "es");
+  assert.equal(chooseLanguage({ search: "?lang=", stored: "xx", preferred: browser }), "th");
+  assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["hi"] }), "hi");
+});
+
+test("English is the language when nothing else fits", async () => {
+  const { chooseLanguage } = await load();
+  assert.equal(chooseLanguage(), "en");
+  assert.equal(chooseLanguage({ search: "?lang=fr", stored: "pt", preferred: ["fr", "it"] }), "en");
+  assert.equal(chooseLanguage({ search: "", stored: null, preferred: undefined }), "en");
+});
+
+test("a stored choice is read and written under the key of the product", async () => {
+  const { readStoredLanguage, storeLanguage, STORAGE_KEY } = await load();
+  const storage = memoryStorage();
+  assert.equal(readStoredLanguage(() => storage), null);
+  assert.equal(storeLanguage(() => storage, "ar"), true);
+  assert.equal(storage.getItem(STORAGE_KEY), "ar");
+  assert.equal(readStoredLanguage(() => storage), "ar");
+  assert.equal(readStoredLanguage(() => memoryStorage({ [STORAGE_KEY]: "klingon" })), null);
+});
+
+test("a storage that fails is tolerated", async () => {
+  const { readStoredLanguage, storeLanguage, chooseLanguage } = await load();
+  const refused = () => {
+    throw new Error("The storage is refused.");
+  };
+  const broken = () => ({ getItem: refused, setItem: refused });
+  assert.equal(readStoredLanguage(refused), null);
+  assert.equal(readStoredLanguage(broken), null);
+  assert.equal(storeLanguage(refused, "de"), false);
+  assert.equal(storeLanguage(broken, "de"), false);
+  assert.equal(chooseLanguage({ stored: readStoredLanguage(refused), preferred: ["de"] }), "de");
+});
+
+test("a placeholder takes its value, and one without a value stays", async () => {
+  const { fill, placeholdersOf, piecesOf } = await load();
+  assert.equal(fill("Step {index} of {total}.", { index: 2, total: 5 }), "Step 2 of 5.");
+  assert.equal(fill("{a} and {a}", { a: "x" }), "x and x");
+  assert.equal(fill("{a} {b}", { a: "x" }), "x {b}");
+  assert.equal(fill("{a}", { a: "{b}", b: "no" }), "{b}");
+  assert.equal(fill("No placeholder"), "No placeholder");
+  assert.deepEqual(placeholdersOf("{b} then {a} then {b}"), ["a", "b"]);
+  assert.deepEqual(placeholdersOf("none"), []);
+  assert.deepEqual(piecesOf("when {a} or {b}."), [
+    { text: "when " },
+    { name: "a" },
+    { text: " or " },
+    { name: "b" },
+    { text: "." },
+  ]);
+  assert.deepEqual(piecesOf("{a}"), [{ name: "a" }]);
+});
+
+test("a sentence falls back to English, and then to its key", async () => {
+  const { createTranslator } = await load();
+  const english = { "a.title": "Title", "a.text": "Text {n}", "a.only": "Only English" };
+  const spanish = { "a.title": "Título", "a.text": "" };
+  const translator = createTranslator("es", spanish, english);
+  assert.equal(translator.code, "es");
+  assert.equal(translator.t("a.title"), "Título");
+  assert.equal(translator.t("a.only"), "Only English");
+  assert.equal(translator.t("a.text", { n: 3 }), "Text 3");
+  assert.equal(translator.t("a.missing"), "a.missing");
+  assert.equal(translator.has("a.only"), true);
+  assert.equal(translator.has("a.missing"), false);
+  assert.equal(translator.has("constructor"), false);
+});
+
+test("a language that the page does not have is English", async () => {
+  const { createTranslator, directionOf, numberLocale } = await load();
+  const translator = createTranslator("fr", {}, { "a.title": "Title" });
+  assert.equal(translator.code, "en");
+  assert.equal(translator.dir, "ltr");
+  assert.equal(translator.t("a.title"), "Title");
+  assert.equal(directionOf("fr"), "ltr");
+  assert.equal(numberLocale("fr"), "en-US-u-nu-latn");
+});
+
+test("only Arabic is written from right to left", async () => {
+  const { createTranslator, directionOf } = await load();
+  for (const code of CODES) {
+    const expected = code === "ar" ? "rtl" : "ltr";
+    assert.equal(directionOf(code), expected, code);
+    assert.equal(createTranslator(code, {}, {}).dir, expected, code);
+  }
+});
+
+test("a count takes the plural form of the language", async () => {
+  const { createTranslator } = await load();
+  const english = { "n.records#one": "{count} record", "n.records#other": "{count} records" };
+  const en = createTranslator("en", english, english);
+  assert.equal(en.plural("n.records", 1), "1 record");
+  assert.equal(en.plural("n.records", 0), "0 records");
+  assert.equal(en.plural("n.records", 2), "2 records");
+  // The count is grouped as the other numbers of the language are.
+  assert.equal(en.plural("n.records", 1200), "1,200 records");
+  const german = createTranslator("de", { "n.records#other": "{count} Eintr\u00e4ge" }, english);
+  assert.equal(german.plural("n.records", 1200), "1.200 Eintr\u00e4ge");
+  const hindi = createTranslator("hi", { "n.records#other": "{count}" }, english);
+  assert.equal(hindi.plural("n.records", 1250000), "12,50,000");
+
+  const arabic = Object.fromEntries(
+    ["zero", "one", "two", "few", "many", "other"].map((form) => [`n.records#${form}`, form]),
+  );
+  const ar = createTranslator("ar", arabic, english);
+  const forms = { 0: "zero", 1: "one", 2: "two", 3: "few", 10: "few", 11: "many", 99: "many", 100: "other" };
+  for (const [count, form] of Object.entries(forms)) {
+    assert.equal(ar.plural("n.records", Number(count)), form, count);
+  }
+
+  const chinese = createTranslator("zh-Hans", { "n.records#other": "{count} 条记录" }, english);
+  assert.equal(chinese.plural("n.records", 1), "1 条记录");
+});
+
+test("a missing plural form falls back to other, and then to English", async () => {
+  const { createTranslator } = await load();
+  const english = { "n.records#one": "{count} record", "n.records#other": "{count} records" };
+  const partial = createTranslator("ar", { "n.records#other": "أخرى {count}" }, english);
+  assert.equal(partial.plural("n.records", 2), "أخرى \u20682\u2069");
+  const empty = createTranslator("ar", {}, english);
+  assert.equal(empty.plural("n.records", 1), "\u20681\u2069 record");
+  assert.equal(empty.plural("n.records", 2), "\u20682\u2069 records");
+  assert.equal(empty.plural("n.missing", 2), "n.missing");
+});
+
+test("a value in a sentence that reads from right to left keeps its own direction", async () => {
+  const { createTranslator, fill, isolated } = await load();
+  const english = { done: "{scenario} produced {count} segments.", "n#other": "{count} of {name}" };
+  // English is written as before, byte for byte.
+  const en = createTranslator("en", english, english);
+  assert.equal(en.t("done", { scenario: "Path B", count: 600 }), "Path B produced 600 segments.");
+  assert.equal(fill("{a} and {b}", { a: "x", b: 2 }), "x and 2");
+  // A value with a letter of a right-to-left script is isolated in every language.
+  assert.equal(en.t("done", { scenario: "\u0645\u0633\u0627\u0631 B", count: 600 }),
+    "\u2068\u0645\u0633\u0627\u0631 B\u2069 produced 600 segments.");
+  assert.equal(isolated("\u05d0"), "\u2068\u05d0\u2069");
+  assert.equal(isolated("B"), "B");
+  assert.equal(isolated("", true), "");
+  // In Arabic every value is isolated, a number and a Latin name too.
+  const ar = createTranslator("ar", { done: "\u00ab{scenario}\u00bb {count}", "n#other": "{count} {name}" }, english);
+  assert.equal(ar.t("done", { scenario: "Path B", count: 600 }), "\u00ab\u2068Path B\u2069\u00bb \u2068600\u2069");
+  assert.equal(ar.plural("n", 1200, { name: "B" }), "\u20681,200\u2069 \u2068B\u2069");
+  // A placeholder without a value stays as it is written, without marks.
+  assert.equal(ar.t("done", { count: 1 }), "\u00ab{scenario}\u00bb \u20681\u2069");
+});
+
+test("each language has plural forms that the browser knows", async () => {
+  const { pluralCategoriesOf, PLURAL_CATEGORIES } = await load();
+  for (const code of CODES) {
+    const categories = pluralCategoriesOf(code);
+    assert.ok(categories.includes("other"), code);
+    for (const category of categories) {
+      assert.ok(PLURAL_CATEGORIES.includes(category), `${code} ${category}`);
+    }
+  }
+  assert.equal(pluralCategoriesOf("ar").length, 6);
+});
+
+test("numbers have Latin digits in every language", async () => {
+  const { createTranslator, numberLocale } = await load();
+  for (const code of CODES) {
+    assert.match(numberLocale(code), /-u-nu-latn$/, code);
+    const written = createTranslator(code, {}, {}).number(1234567.891, { maximumFractionDigits: 2 });
+    assert.match(written, /^[0-9][0-9.,\u00a0\u202f' ]*[0-9]$/, `${code} ${written}`);
+    assert.equal(written.replace(/[^0-9]/g, ""), "123456789", `${code} ${written}`);
+  }
+  // Without the extension these regions write other digits, so the extension is what holds.
+  for (const region of ["ar-EG", "hi-IN-u-nu-deva", "th-TH-u-nu-thai"]) {
+    assert.doesNotMatch(new Intl.NumberFormat(region).format(123), /[0-9]/, region);
+  }
+});
+
+test("a percentage is written as the language writes it, with Latin digits", async () => {
+  const { createTranslator } = await load();
+  const options = { style: "percent", maximumFractionDigits: 2 };
+  const written = (code, value) => createTranslator(code, {}, {}).number(value, options);
+  assert.equal(written("en", 0.9467), "94.67%");
+  assert.equal(written("en", 1), "100%");
+  assert.equal(written("de", 0.9467), "94,67\u00a0%");
+  assert.equal(written("es", 0.9467), "94,67\u00a0%");
+  assert.equal(written("es", 1), "100\u00a0%");
+  assert.match(written("ar", 0.9467), /^94\.67[\u200e\u200f\u061c]?%[\u200e\u200f\u061c]?$/);
+});
+
+test("a letter of a right-to-left script outside the basic plane isolates its value", async () => {
+  const { createTranslator } = await load();
+  const translator = createTranslator("en", { "a.name": "Name {name}." }, {});
+  assert.equal(translator.t("a.name", { name: "B" }), "Name B.");
+  assert.equal(translator.t("a.name", { name: "\u{10900}" }), "Name \u2068\u{10900}\u2069.");
+  assert.equal(translator.t("a.name", { name: "\u{1E900}" }), "Name \u2068\u{1E900}\u2069.");
+});
+
+test("the separators of a number follow the language", async () => {
+  const { createTranslator } = await load();
+  const options = { maximumFractionDigits: 2, minimumFractionDigits: 0 };
+  const written = (code) => createTranslator(code, {}, {}).number(1234567.891, options);
+  assert.equal(written("en"), "1,234,567.89");
+  assert.equal(written("de"), "1.234.567,89");
+  assert.equal(written("es"), "1.234.567,89");
+  assert.equal(written("hi"), "12,34,567.89");
+  assert.equal(written("ar"), "1,234,567.89");
+  assert.equal(written("th"), "1,234,567.89");
+  assert.equal(written("zh-Hans"), "1,234,567.89");
+});
+
+test("a code without an entry reads as its words", async () => {
+  const { humanizeCode } = await load();
+  assert.equal(humanizeCode("single_path"), "Single path");
+  assert.equal(humanizeCode("generator-start_failure"), "Generator start failure");
+  assert.equal(humanizeCode("critical"), "Critical");
+});

@@ -36,6 +36,9 @@ python -m build
 twine check dist\*
 python scripts/check_versions.py dist\*.whl
 pip-audit
+node --check web/app.js
+node --check web/i18n.js
+node --test "tests/web/*.test.js"
 ```
 
 When the first check fails, it prints the command that regenerates the contract, `uv run python scripts/generate_openapi.py`. That is the command for uv, the tool CI uses; in the environment above, the same command is `python scripts/generate_openapi.py`. A regenerated contract also needs its new SHA-256 in `contracts/FROZEN.json`.
@@ -43,6 +46,20 @@ When the first check fails, it prints the command that regenerates the contract,
 The tests that validate documents against the JSON Schemas are skipped when `jsonschema`, which the `test` extra installs, is missing. CI sets `DC_TWIN_REQUIRE_SCHEMA_TESTS=1`, and they then fail instead.
 
 Do not commit virtual environments, generated results, database volumes, credentials, or local environment files. The exception is `tests/fixtures/legacy/`, which keeps results of engine 1.0.0 to compare later ones with.
+
+## The page and its languages
+
+Every sentence of the page is in `web/locales/en.json`, under a name that says where it is used, and each other language has a file with the same entries. `web/index.html` and the scripts hold no sentence: an element names its entry in `data-i18n`, and `web/app.js` asks for the others by name. A translation is text, without markup. A value that changes is a placeholder such as `{count}`, the same in every language.
+
+A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese and Thai, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
+
+The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, and compares each language file with the English one. The tests that open the page in Chromium are left out of `pytest`. To run them:
+
+```powershell
+uv sync --all-extras --group browser
+uv run playwright install chromium
+uv run pytest -m browser
+```
 
 ## Contracts and compatibility
 
