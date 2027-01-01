@@ -301,14 +301,15 @@ not validate real-world equipment or operation.
 
 The header has a selector, marked with a globe and the word for "Language". It
 offers English, Spanish (Español), simplified Chinese (简体中文), Arabic
-(العربية), German (Deutsch), Hindi (हिन्दी) and Thai (ไทย). A change redraws
-every text at once, without loading the page again, and keeps the selected
-scenarios, the result, the position in its timeline and the comparison.
+(العربية), German (Deutsch), Hindi (हिन्दी), Thai (ไทย) and Polish (Polski). A
+change redraws every text at once, without loading the page again, and keeps
+the selected scenarios, the result, the position in its timeline and the
+comparison.
 
 The page decides its language in this order:
 
 1. `?lang=` in the address, with one of the codes `en`, `es`, `zh-Hans`, `ar`,
-   `de`, `hi` and `th`, as in `http://127.0.0.1:8099/?lang=de`.
+   `de`, `hi`, `th` and `pl`, as in `http://127.0.0.1:8099/?lang=de`.
 2. The last choice in the selector, which the browser keeps under the key
    `dc-twin.lang`.
 3. The first language of the browser that the page has. Any Chinese gives
@@ -339,7 +340,8 @@ What stays in English:
 
 Numbers have Latin digits in every language, so that a value is not misread,
 and the separators of the language: `1,600 kW` in English is `1.600 kW` in
-German. Units are SI symbols and are not translated.
+German and `1600 kW` in Polish, which groups a number from five digits on.
+Units are SI symbols and are not translated.
 
 Limits:
 

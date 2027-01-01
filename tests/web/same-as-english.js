@@ -19,4 +19,11 @@ export const SAME_AS_ENGLISH = {
   ],
   hi: [],
   th: [],
+  pl: [
+    // Polish writes these words as English does.
+    "evidence.column.status",
+    "evidence.category.alarm",
+    "evidence.component.system",
+    "ups.minimum",
+  ],
 };
