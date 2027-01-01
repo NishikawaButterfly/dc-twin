@@ -10,7 +10,7 @@ import test from "node:test";
 import { SAME_AS_ENGLISH } from "./same-as-english.js";
 
 const LOCALES = new URL("../../web/locales/", import.meta.url);
-const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th"];
+const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th", "pl"];
 const FORMS = ["zero", "one", "two", "few", "many", "other"];
 const KEY = /^[a-z][a-z0-9_]*(\.[A-Za-z0-9_-]+)+(#[a-z]+)?$/;
 const PLACEHOLDER = /\{([A-Za-z][A-Za-z0-9]*)\}/g;
@@ -142,6 +142,6 @@ test("the English text of a code is the code in words, as the page wrote it befo
   }
 });
 
-test("the list of entries that may read as in English has the seven languages", () => {
+test("the list of entries that may read as in English has the eight languages", () => {
   assert.deepEqual(Object.keys(SAME_AS_ENGLISH).sort(), ["all", ...CODES.filter((c) => c !== "en")].sort());
 });

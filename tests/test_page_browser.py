@@ -62,6 +62,7 @@ LANGUAGES = {
     "de": ("Deutsch", "ltr"),
     "hi": ("हिन्दी", "ltr"),
     "th": ("ไทย", "ltr"),
+    "pl": ("Polski", "ltr"),
 }
 CODES = list(LANGUAGES)
 STORAGE_KEY = "dc-twin.lang"
@@ -409,6 +410,25 @@ def compare_scenarios(page: Page) -> None:
     wait_until_idle(page)
 
 
+def ready_for_a_picture(page: Page) -> None:
+    """Take the focus away and stand at the top of the page, with nothing in motion.
+
+    A full-page picture of a scrolled page draws the hidden skip link over the text. A scroll
+    that is still on its way can move the page again, so the place must hold for a moment.
+    """
+    page.evaluate("document.activeElement instanceof HTMLElement && document.activeElement.blur()")
+    deadline = time.monotonic() + 30
+    while True:
+        page.evaluate("window.scrollTo(0, 0)")
+        page.wait_for_timeout(100)
+        scrolled, skip_link = page.evaluate(
+            "[window.scrollY, document.querySelector('.skip-link').getBoundingClientRect().bottom]"
+        )
+        if scrolled == 0 and skip_link <= 0:
+            return
+        assert time.monotonic() < deadline, (scrolled, skip_link)
+
+
 def is_data(token: str, answered: set[str]) -> bool:
     if not any(character.isalpha() for character in token):
         return True
@@ -567,7 +587,7 @@ def test_language_of_the_browser_is_used_when_nothing_else_is_chosen(
     chromium: Browser, site: str, code: str
 ) -> None:
     sentences(site, code)
-    locale = {"zh-Hans": "zh-CN", "en": "en-GB", "es": "es-MX"}.get(code, code)
+    locale = {"zh-Hans": "zh-CN", "en": "en-GB", "es": "es-MX", "pl": "pl-PL"}.get(code, code)
     with opened(chromium, locale=locale) as screen:
         load(screen, f"{site}/")
         assert screen.page.evaluate("document.documentElement.lang") == code
@@ -635,18 +655,28 @@ def test_sentence_of_the_server_is_marked_as_english(
 def test_picture_of_the_page_is_taken_for_a_person_to_look_at(
     chromium: Browser, site: str, code: str, tmp_path: Path
 ) -> None:
-    """A full-page picture at 1280 pixels, with a result and a comparison on the page."""
+    """Two full-page pictures at 1280 pixels: the page with a result, then with a comparison.
+
+    The comparison takes the place of the result, so one picture cannot hold both.
+    """
     sentences(site, code)
     folder = Path(SCREENSHOTS) if SCREENSHOTS else tmp_path
     folder.mkdir(parents=True, exist_ok=True)
     with opened(chromium, viewport=WIDE) as screen:
+        # The page scrolls smoothly to what takes the focus, unless the reader asks for less
+        # motion. A picture must not be taken on the way.
+        screen.page.emulate_media(reduced_motion="reduce")
         load(screen, f"{site}/?lang={code}")
         page = screen.page
         run_scenario(page)
+        pictures = [folder / f"page-{code}-result-1280.png", folder / f"page-{code}-1280.png"]
+        ready_for_a_picture(page)
+        page.screenshot(path=str(pictures[0]), full_page=True)
         compare_scenarios(page)
-        target = folder / f"page-{code}-1280.png"
-        page.screenshot(path=str(target), full_page=True)
-        assert target.stat().st_size > 10_000
+        ready_for_a_picture(page)
+        page.screenshot(path=str(pictures[1]), full_page=True)
+        for target in pictures:
+            assert target.stat().st_size > 10_000, target.name
         screen.assert_quiet()
     if not SCREENSHOTS:
         shutil.rmtree(tmp_path, ignore_errors=True)
@@ -858,7 +888,7 @@ def test_english_file_that_cannot_be_read_is_said_in_plain_words_and_a_reload_re
         assert_only_the_failed_request_is_reported(screen)
 
 
-def test_selector_is_in_the_header_and_lists_the_seven_languages(
+def test_selector_is_in_the_header_and_lists_the_eight_languages(
     chromium: Browser, site: str, english: dict[str, str]
 ) -> None:
     with opened(chromium) as screen:
@@ -870,6 +900,7 @@ def test_selector_is_in_the_header_and_lists_the_seven_languages(
             for option in options.all()
         ]
         assert listed == [(code, name, code) for code, (name, _) in LANGUAGES.items()]
+        assert listed[-1] == ("pl", "Polski", "pl")
         label = page.locator('header label[for="language-select"]')
         assert label.is_visible()
         assert label.inner_text().strip() == english["language.label"]
@@ -1074,11 +1105,12 @@ def test_symbol_and_name_of_a_box_of_the_drawing_do_not_meet(
 
 
 # A share of the scenario as each language writes it: German and Spanish put a space that does
-# not break before the sign, and English none.
+# not break before the sign, and English none. Polish has a decimal comma and no space.
 PERCENTAGES = {
     "de": r"[0-9]+(,[0-9]+)?\u00a0%",
     "en": r"[0-9]+(\.[0-9]+)?%",
     "es": r"[0-9]+(,[0-9]+)?\u00a0%",
+    "pl": r"[0-9]+(,[0-9]+)?%",
 }
 
 

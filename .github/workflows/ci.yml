@@ -190,7 +190,7 @@ jobs:
           DC_TWIN_SCREENSHOTS: ${{ runner.temp }}/page-pictures
         run: uv run pytest -m browser
       # Nobody looks at the page in this job. The pictures are for a person to look at.
-      - name: Upload a picture of the page in each language
+      - name: Upload the pictures of the page in each language
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

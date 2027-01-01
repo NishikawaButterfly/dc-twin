@@ -19,4 +19,5 @@ export const SAME_AS_ENGLISH = {
   ],
   hi: [],
   th: [],
+  pl: [],
 };
