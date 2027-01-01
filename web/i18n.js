@@ -12,6 +12,7 @@ export const LANGUAGES = Object.freeze([
   Object.freeze({ code: "de", name: "Deutsch", dir: "ltr" }),
   Object.freeze({ code: "hi", name: "हिन्दी", dir: "ltr" }),
   Object.freeze({ code: "th", name: "ไทย", dir: "ltr" }),
+  Object.freeze({ code: "pl", name: "Polski", dir: "ltr" }),
 ]);
 
 export const PLURAL_CATEGORIES = Object.freeze(["zero", "one", "two", "few", "many", "other"]);
