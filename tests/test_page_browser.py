@@ -25,6 +25,7 @@ import socket
 import threading
 import time
 import unittest
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -401,8 +402,8 @@ def wait_until_idle(page: Page) -> None:
     page.wait_for_selector('#run-button[aria-busy="false"]', state="attached")
 
 
-def run_scenario(page: Page) -> None:
-    page.select_option("#scenario-select", SCENARIO)
+def run_scenario(page: Page, scenario: str = SCENARIO) -> None:
+    page.select_option("#scenario-select", scenario)
     page.click("#run-button")
     page.wait_for_selector("#results:not([hidden])")
     wait_until_idle(page)
@@ -1557,11 +1558,11 @@ CLASS_OF_AN_EVENT = {
     "system_initialization": "transition",
     "component_failure": "transition",
     "component_restore": "cleared",
-    "maintenance_start": "critical",
+    "maintenance_start": "transition",
     "maintenance_end": "cleared",
     "generator_running": "transition",
     "generator_start_failure": "transition",
-    "atomic_transfer": "warning",
+    "atomic_transfer": "transition",
     "load_step": "transition",
     "ups_low_energy": "transition",
     "ups_depleted": "transition",
@@ -1628,6 +1629,14 @@ def given_by_the_engine(results: list[dict[str, Any]]) -> tuple[set[str], dict[s
     return kinds, alarms
 
 
+def results_of_the_catalog(site: str) -> dict[str, dict[str, Any]]:
+    """The result of each of the five reference scenarios, by the ID of its scenario."""
+    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()["scenarios"]
+    assert len(catalog) == 5, catalog
+    names = [entry["scenario_id"] for entry in catalog]
+    return {name: run_of_the_scenario(site, name).json() for name in names}
+
+
 def classes_in_the_table(
     browser: Browser, site: str, kinds: list[str], alarms: list[tuple[str, str]]
 ) -> list[str]:
@@ -1658,11 +1667,8 @@ def classes_in_the_table(
 def test_each_kind_of_event_and_each_alarm_of_the_engine_has_a_decided_class(
     chromium: Browser, site: str
 ) -> None:
-    """The end of a maintenance clears, as a restore does, and its start stays critical."""
-    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()["scenarios"]
-    assert len(catalog) == 5, catalog
-    results = [run_of_the_scenario(site, entry["scenario_id"]).json() for entry in catalog]
-    given, severities = given_by_the_engine(results)
+    """The end of a maintenance clears, as a restore does, and its start is neutral."""
+    given, severities = given_by_the_engine(list(results_of_the_catalog(site).values()))
     assert given == set(CLASS_OF_AN_EVENT), "A kind of event has no decided class."
     assert set(severities) == set(CLASS_OF_AN_ALARM), "An alarm has no decided class."
     kinds, alarms = sorted(given), sorted(severities.items())
@@ -1670,6 +1676,86 @@ def test_each_kind_of_event_and_each_alarm_of_the_engine_has_a_decided_class(
     assert dict(zip(kinds, shown, strict=False)) == CLASS_OF_AN_EVENT
     found = dict(zip([code for code, _ in alarms], shown[len(kinds) :], strict=True))
     assert found == CLASS_OF_AN_ALARM
+
+
+def test_no_kind_of_event_of_the_engine_has_the_class_of_a_severity(
+    chromium: Browser, site: str
+) -> None:
+    """A severity comes from the engine, which gives one to an alarm and none to an event.
+
+    The kinds come from the engine and not from the list above. So a new kind with the class of
+    a severity fails here, whatever that list says of it.
+    """
+    given, _ = given_by_the_engine(list(results_of_the_catalog(site).values()))
+    kinds = sorted(given)
+    shown = dict(zip(kinds, classes_in_the_table(chromium, site, kinds, []), strict=True))
+    severe = {kind: name for kind, name in shown.items() if name not in {"transition", "cleared"}}
+    assert severe == {}, f"Kinds of event with a severity that no result holds: {severe}"
+    cleared = {kind for kind, name in shown.items() if name == "cleared"}
+    assert cleared == {"component_restore", "maintenance_end"}
+
+
+# The rows of the table of events and alarms, as a reader sees them, with the class of each.
+ROWS = """
+[...document.querySelectorAll('#evidence-body tr')].map((row) => ({
+  category: row.cells[1].textContent,
+  status: row.cells[2].textContent,
+  message: row.cells[4].textContent,
+  name: row.querySelector('.record-badge').className.replace('record-badge record-', ''),
+}))
+"""
+
+
+def test_severity_in_the_table_of_a_reference_scenario_is_the_one_of_an_alarm(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """The results are the ones that the server gives the page, without a change.
+
+    The row of an alarm has the class of the severity that the result gives the alarm, and no
+    row of an event has the class of a severity.
+    """
+    severity_of = {english[f"code.{name}"]: name for name in ("info", "warning", "critical")}
+    alarm, event = english["evidence.category.alarm"], english["evidence.category.transition"]
+    wrong = []
+    found: dict[str, set[str]] = {
+        "maintenance_start": set(),
+        "atomic_transfer": set(),
+        "maintenance_active": set(),
+    }
+    for scenario, result in results_of_the_catalog(site).items():
+        with opened(chromium) as screen:
+            load(screen, f"{site}/?lang=en")
+            run_scenario(screen.page, scenario)
+            rows = screen.page.evaluate(ROWS)
+            screen.assert_quiet()
+        assert Counter(row["category"] for row in rows) == Counter(
+            {event: len(result["transitions"]), alarm: len(result["alarms"])}
+        ), (scenario, rows)
+        alarms = [(row["status"], row["message"]) for row in rows if row["category"] == alarm]
+        assert Counter((severity_of[status], message) for status, message in alarms) == Counter(
+            (record["severity"], record["message"]) for record in result["alarms"]
+        ), (scenario, rows)
+        planned = {
+            record["message"]
+            for record in result["alarms"]
+            if record["code"] == "maintenance_active"
+        }
+        for row in rows:
+            is_alarm = row["category"] == alarm
+            allowed = {severity_of[row["status"]]} if is_alarm else {"transition", "cleared"}
+            if row["name"] not in allowed:
+                wrong.append((scenario, row["category"], row["status"], row["name"]))
+            if is_alarm and row["message"] in planned:
+                found["maintenance_active"].add(row["name"])
+            for kind in ("maintenance_start", "atomic_transfer"):
+                if not is_alarm and row["status"] == english[f"code.{kind}"]:
+                    found[kind].add(row["name"])
+    assert wrong == [], f"Rows with a class that the result does not give them: {wrong}"
+    assert found == {
+        "maintenance_start": {"transition"},
+        "atomic_transfer": {"transition"},
+        "maintenance_active": {"info"},
+    }
 
 
 def test_value_that_the_contract_does_not_know_has_the_neutral_class(
