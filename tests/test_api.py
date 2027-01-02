@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 
+from dc_twin.canonical import loads_strict, sha256_json
 from tests.test_replay import written_with
 
 HAS_API = importlib.util.find_spec("fastapi") is not None
@@ -12,6 +14,7 @@ if HAS_API:
 
     from dc_twin.api import app
     from dc_twin.storage import MemoryRunStore
+    from dc_twin.version import ENGINE_VERSION
 
 
 @unittest.skipUnless(HAS_API, "FastAPI test dependencies are not installed")
@@ -73,6 +76,121 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(export.status_code, 200)
         self.assertTrue(export.text.startswith("sequence,time_ms,component_id"))
         self.assertIn("attachment", export.headers["content-disposition"])
+
+    def test_catalog_has_the_design_of_each_reference_run(self) -> None:
+        catalog = self.client.get("/api/v1/reference-scenarios").json()
+        self.assertIn("designs", catalog)
+        for scenario in catalog["scenarios"]:
+            scenario_id = scenario["scenario_id"]
+            with self.subTest(scenario=scenario_id):
+                run = self.client.post(f"/api/v1/reference-scenarios/{scenario_id}/runs")
+                self.assertEqual(run.status_code, 200)
+                snapshot_hash = run.json()["snapshot_hash"]
+                self.assertIn(snapshot_hash, catalog["designs"])
+                self.assertEqual(sha256_json(catalog["designs"][snapshot_hash]), snapshot_hash)
+
+    def test_catalog_has_each_design_once_in_the_order_of_their_ids(self) -> None:
+        # This refuses a key that is there twice, where response.json() keeps the last one.
+        catalog = loads_strict(self.client.get("/api/v1/reference-scenarios").text)
+        self.assertIn("designs", catalog)
+        designs = catalog["designs"]
+        self.assertEqual(
+            [design["snapshot_id"] for design in designs.values()],
+            ["reference-2n", "reference-n", "reference-n-plus-1"],
+        )
+        held = app.state.catalog.snapshots
+        self.assertEqual(
+            list(designs.items()),
+            [(held[name].snapshot.source_hash, held[name].raw) for name in sorted(held)],
+        )
+
+    def test_catalog_keeps_its_other_members(self) -> None:
+        expected = {
+            "engine_version": ENGINE_VERSION,
+            "data_classification": "synthetic",
+            "disclaimer": (
+                "Deterministic active-power capacity simulation; not AC power flow, "
+                "protection, safety, control, or certification."
+            ),
+            "scenarios": [
+                {
+                    "scenario_id": "REF-DC-2N-001",
+                    "label": (
+                        "PDU B maintenance, utility A loss, generator failure, "
+                        "and path B restoration"
+                    ),
+                    "description": (
+                        "Composite maintenance, utility loss, generator-start failure, "
+                        "UPS depletion, and service restoration."
+                    ),
+                    "modeled_redundancy": "event_dependent",
+                    "horizon_ms": 600000,
+                    "event_count": 6,
+                    "data_classification": "synthetic",
+                },
+                {
+                    "scenario_id": "REF-DC-2N-GEN-SUCCESS",
+                    "label": (
+                        "PDU B maintenance with utility A loss and successful generator A transfer"
+                    ),
+                    "description": (
+                        "Planned path maintenance followed by utility loss, UPS bridge, "
+                        "and successful generator start."
+                    ),
+                    "modeled_redundancy": "event_dependent",
+                    "horizon_ms": 600000,
+                    "event_count": 5,
+                    "data_classification": "synthetic",
+                },
+                {
+                    "scenario_id": "REF-DC-2N-HEALTHY",
+                    "label": "Healthy 2N reference operation",
+                    "description": (
+                        "Healthy two-path reference operation with no injected events."
+                    ),
+                    "modeled_redundancy": "two_n",
+                    "horizon_ms": 600000,
+                    "event_count": 0,
+                    "data_classification": "synthetic",
+                },
+                {
+                    "scenario_id": "REF-DC-N-001",
+                    "label": (
+                        "Utility N loss, UPS ride-through to depletion, and utility restoration"
+                    ),
+                    "description": (
+                        "Single-path utility loss, UPS ride-through to depletion, "
+                        "and utility restoration."
+                    ),
+                    "modeled_redundancy": "event_dependent",
+                    "horizon_ms": 600000,
+                    "event_count": 2,
+                    "data_classification": "synthetic",
+                },
+                {
+                    "scenario_id": "REF-DC-NP1-001",
+                    "label": (
+                        "UPS R2 failure with immediate reserve pickup and delayed "
+                        "reserve input closure"
+                    ),
+                    "description": (
+                        "Single UPS failure absorbed by the reserve UPS with a bounded "
+                        "battery bridge."
+                    ),
+                    "modeled_redundancy": "event_dependent",
+                    "horizon_ms": 600000,
+                    "event_count": 3,
+                    "data_classification": "synthetic",
+                },
+            ],
+        }
+        answer = self.client.get("/api/v1/reference-scenarios")
+        catalog = answer.json()
+        catalog.pop("designs", None)
+        self.assertEqual(catalog, expected)
+        # The new member comes last: every byte before it is as it was.
+        before = json.dumps(expected, ensure_ascii=False, separators=(",", ":")).removesuffix("}")
+        self.assertEqual(answer.text[: len(before)], before)
 
     def test_replay_of_a_run_of_an_earlier_engine_says_so(self) -> None:
         run = "/api/v1/reference-scenarios/REF-DC-2N-HEALTHY/runs"
