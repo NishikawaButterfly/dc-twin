@@ -5,7 +5,7 @@ import test from "node:test";
 // The module is loaded inside each test, so a test fails on its own when the module is missing.
 const load = () => import("../../web/i18n.js");
 
-const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th", "pl"];
+const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th", "pl", "fr", "ru", "ja"];
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -15,7 +15,7 @@ function memoryStorage(initial = {}) {
   };
 }
 
-test("the selector lists the eight languages in order, each under its own name", async () => {
+test("the selector lists the eleven languages in order, each under its own name", async () => {
   const { LANGUAGES, FALLBACK_LANGUAGE, STORAGE_KEY } = await load();
   assert.deepEqual(
     LANGUAGES.map((language) => [language.code, language.name, language.dir]),
@@ -28,6 +28,9 @@ test("the selector lists the eight languages in order, each under its own name",
       ["hi", "हिन्दी", "ltr"],
       ["th", "ไทย", "ltr"],
       ["pl", "Polski", "ltr"],
+      ["fr", "Fran\u00e7ais", "ltr"],
+      ["ru", "\u0420\u0443\u0441\u0441\u043a\u0438\u0439", "ltr"],
+      ["ja", "\u65e5\u672c\u8a9e", "ltr"],
     ],
   );
   // The tests below go through CODES, so a code left out of it would be tested by none of them.
@@ -53,6 +56,16 @@ test("a tag of a browser gives the language of the page that fits it", async () 
     pl: "pl",
     "pl-PL": "pl",
     pl_PL: "pl",
+    fr: "fr",
+    "fr-CA": "fr",
+    "fr-FR": "fr",
+    fr_CA: "fr",
+    ru: "ru",
+    "ru-RU": "ru",
+    ru_RU: "ru",
+    ja: "ja",
+    "ja-JP": "ja",
+    ja_JP: "ja",
     "zh-Hans": "zh-Hans",
     "zh-hans-cn": "zh-Hans",
     " de ": "de",
@@ -71,28 +84,34 @@ test("any Chinese gives the simplified script", async () => {
 
 test("a tag that fits no language of the page gives none", async () => {
   const { matchLanguage } = await load();
-  for (const tag of ["fr", "pt-BR", "", "  ", "x", "english", null, undefined, 42, {}]) {
+  for (const tag of ["it", "pt-BR", "", "  ", "x", "english", null, undefined, 42, {}]) {
     assert.equal(matchLanguage(tag), null, String(tag));
   }
 });
 
 test("the address wins over the stored choice, which wins over the browser", async () => {
   const { chooseLanguage } = await load();
-  const browser = ["fr-FR", "th-TH", "de"];
+  const browser = ["it-IT", "th-TH", "de"];
   assert.equal(chooseLanguage({ search: "?lang=ar", stored: "es", preferred: browser }), "ar");
   assert.equal(chooseLanguage({ search: "?x=1&lang=zh-TW", stored: "es" }), "zh-Hans");
   assert.equal(chooseLanguage({ search: "", stored: "es", preferred: browser }), "es");
-  assert.equal(chooseLanguage({ search: "?lang=fr", stored: "es", preferred: browser }), "es");
+  assert.equal(chooseLanguage({ search: "?lang=it", stored: "es", preferred: browser }), "es");
   assert.equal(chooseLanguage({ search: "?lang=", stored: "xx", preferred: browser }), "th");
   assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["hi"] }), "hi");
   assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["pl-PL", "en"] }), "pl");
   assert.equal(chooseLanguage({ search: "?lang=pl", stored: "de", preferred: browser }), "pl");
+  assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["fr-CA", "en"] }), "fr");
+  assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["ru-RU", "en"] }), "ru");
+  assert.equal(chooseLanguage({ search: "", stored: null, preferred: ["ja-JP", "en"] }), "ja");
+  assert.equal(chooseLanguage({ search: "?lang=fr", stored: "de", preferred: browser }), "fr");
+  assert.equal(chooseLanguage({ search: "?lang=ru", stored: "de", preferred: browser }), "ru");
+  assert.equal(chooseLanguage({ search: "?lang=ja", stored: "de", preferred: browser }), "ja");
 });
 
 test("English is the language when nothing else fits", async () => {
   const { chooseLanguage } = await load();
   assert.equal(chooseLanguage(), "en");
-  assert.equal(chooseLanguage({ search: "?lang=fr", stored: "pt", preferred: ["fr", "it"] }), "en");
+  assert.equal(chooseLanguage({ search: "?lang=it", stored: "pt", preferred: ["ko", "it"] }), "en");
   assert.equal(chooseLanguage({ search: "", stored: null, preferred: undefined }), "en");
 });
 
@@ -155,12 +174,12 @@ test("a sentence falls back to English, and then to its key", async () => {
 
 test("a language that the page does not have is English", async () => {
   const { createTranslator, directionOf, numberLocale } = await load();
-  const translator = createTranslator("fr", {}, { "a.title": "Title" });
+  const translator = createTranslator("it", {}, { "a.title": "Title" });
   assert.equal(translator.code, "en");
   assert.equal(translator.dir, "ltr");
   assert.equal(translator.t("a.title"), "Title");
-  assert.equal(directionOf("fr"), "ltr");
-  assert.equal(numberLocale("fr"), "en-US-u-nu-latn");
+  assert.equal(directionOf("it"), "ltr");
+  assert.equal(numberLocale("it"), "en-US-u-nu-latn");
 });
 
 test("only Arabic is written from right to left", async () => {
@@ -221,6 +240,55 @@ test("a count in Polish takes one of its four plural forms", async () => {
   for (const [count, form] of forms) {
     assert.equal(pl.plural("n.records", count), form, String(count));
   }
+});
+
+// The form that a language takes for each count, with the name of the form as its sentence.
+async function formsTaken(code, forms, counts) {
+  const { createTranslator, pluralCategoriesOf } = await load();
+  assert.deepEqual(pluralCategoriesOf(code).slice().sort(), forms.slice().sort());
+  const english = { "n.records#one": "one in English", "n.records#other": "other in English" };
+  const sentences = Object.fromEntries(forms.map((form) => [`n.records#${form}`, form]));
+  const translator = createTranslator(code, sentences, english);
+  assert.equal(translator.code, code);
+  return counts.map((count) => [count, translator.plural("n.records", count)]);
+}
+
+test("a count in French takes one of its three plural forms", async () => {
+  // Zero and a number below two take "one", and a whole number of millions takes "many".
+  const forms = [
+    [0, "one"],
+    [1, "one"],
+    [1.5, "one"],
+    [2, "other"],
+    [5, "other"],
+    [21, "other"],
+    [1000000, "many"],
+  ];
+  const taken = await formsTaken("fr", ["one", "many", "other"], forms.map(([count]) => count));
+  assert.deepEqual(taken, forms);
+});
+
+test("a count in Russian takes one of its four plural forms", async () => {
+  // A fraction takes "other".
+  const forms = [
+    [0, "many"],
+    [1, "one"],
+    [2, "few"],
+    [5, "many"],
+    [11, "many"],
+    [21, "one"],
+    [22, "few"],
+    [25, "many"],
+    [1.5, "other"],
+  ];
+  const taken = await formsTaken("ru", ["one", "few", "many", "other"], forms.map(([count]) => count));
+  assert.deepEqual(taken, forms);
+});
+
+test("a count in Japanese takes the one form that the language has", async () => {
+  const counts = [0, 1, 2, 5, 21, 1.5];
+  const taken = await formsTaken("ja", ["other"], counts);
+  assert.deepEqual(taken, counts.map((count) => [count, "other"]));
 });
 
 test("a missing plural form falls back to other, and then to English", async () => {
@@ -291,6 +359,8 @@ test("a percentage is written as the language writes it, with Latin digits", asy
   assert.equal(written("es", 0.9467), "94,67\u00a0%");
   assert.equal(written("es", 1), "100\u00a0%");
   assert.match(written("ar", 0.9467), /^94\.67[\u200e\u200f\u061c]?%[\u200e\u200f\u061c]?$/);
+  assert.equal(written("ja", 0.9467), "94.67%");
+  assert.equal(written("ja", 1), "100%");
 });
 
 test("a letter of a right-to-left script outside the basic plane isolates its value", async () => {
@@ -312,6 +382,7 @@ test("the separators of a number follow the language", async () => {
   assert.equal(written("ar"), "1,234,567.89");
   assert.equal(written("th"), "1,234,567.89");
   assert.equal(written("zh-Hans"), "1,234,567.89");
+  assert.equal(written("ja"), "1,234,567.89");
 });
 
 test("a number and a percentage in Polish follow the standard data of the language", async () => {
@@ -335,6 +406,80 @@ test("a number and a percentage in Polish follow the standard data of the langua
   // A count in a sentence is grouped in the same way.
   const counted = createTranslator("pl", { "n.records#many": "{count} wpis\u00f3w" }, {});
   assert.equal(counted.plural("n.records", 1234567), `1${group}234${group}567 wpis\u00f3w`);
+});
+
+// The separators of a language as its standard data gives them, so that no space is typed here:
+// the one between the groups, the decimal one, and what stands before the sign of a percentage.
+function separatorsOf(code) {
+  const part = (parts, type) => parts.find((found) => found.type === type)?.value;
+  const number = new Intl.NumberFormat(`${code}-u-nu-latn`).formatToParts(1234567.891);
+  const share = new Intl.NumberFormat(`${code}-u-nu-latn`, { style: "percent" }).formatToParts(0.5);
+  return {
+    group: part(number, "group"),
+    decimal: part(number, "decimal"),
+    beforeSign: part(share, "literal"),
+  };
+}
+
+test("a number and a percentage in French follow the standard data of the language", async () => {
+  const { createTranslator, numberLocale } = await load();
+  assert.equal(numberLocale("fr"), "fr-u-nu-latn");
+  const { group, decimal, beforeSign } = separatorsOf("fr");
+  assert.equal(decimal, ",");
+  // A space that does not break, narrow or not, between the groups and before the sign.
+  assert.match(group, /^[\u00a0\u202f]$/);
+  assert.match(beforeSign, /^[\u00a0\u202f]$/);
+  const french = createTranslator("fr", {}, {});
+  const options = { maximumFractionDigits: 2 };
+  assert.equal(french.number(1234567.891, options), `1${group}234${group}567${decimal}89`);
+  // French groups a number of four digits.
+  assert.equal(french.number(1234.5, options), `1${group}234${decimal}5`);
+  const percent = { style: "percent", maximumFractionDigits: 2 };
+  assert.equal(french.number(0.9467, percent), `94${decimal}67${beforeSign}%`);
+  assert.equal(french.number(1, percent), `100${beforeSign}%`);
+  // A count in a sentence is grouped in the same way.
+  const counted = createTranslator("fr", { "n.records#many": "{count} entr\u00e9es" }, {});
+  assert.equal(counted.plural("n.records", 1000000), `1${group}000${group}000 entr\u00e9es`);
+});
+
+test("a number and a percentage in Russian follow the standard data of the language", async () => {
+  const { createTranslator, numberLocale } = await load();
+  assert.equal(numberLocale("ru"), "ru-u-nu-latn");
+  const { group, decimal, beforeSign } = separatorsOf("ru");
+  assert.equal(decimal, ",");
+  assert.match(group, /^[\u00a0\u202f]$/);
+  assert.match(beforeSign, /^[\u00a0\u202f]$/);
+  const russian = createTranslator("ru", {}, {});
+  const options = { maximumFractionDigits: 2 };
+  assert.equal(russian.number(1234567.891, options), `1${group}234${group}567${decimal}89`);
+  // Russian groups a number of four digits.
+  assert.equal(russian.number(1234.5, options), `1${group}234${decimal}5`);
+  const percent = { style: "percent", maximumFractionDigits: 2 };
+  assert.equal(russian.number(0.9467, percent), `94${decimal}67${beforeSign}%`);
+  assert.equal(russian.number(1, percent), `100${beforeSign}%`);
+  // A count in a sentence is grouped in the same way.
+  const sentence = "{count} \u0437\u0430\u043f\u0438\u0441\u0435\u0439";
+  const counted = createTranslator("ru", { "n.records#many": sentence }, {});
+  assert.equal(
+    counted.plural("n.records", 1234567),
+    `1${group}234${group}567 \u0437\u0430\u043f\u0438\u0441\u0435\u0439`,
+  );
+});
+
+test("a number and a percentage in Japanese are written as in English", async () => {
+  const { createTranslator, numberLocale } = await load();
+  assert.equal(numberLocale("ja"), "ja-u-nu-latn");
+  assert.deepEqual(separatorsOf("ja"), { group: ",", decimal: ".", beforeSign: undefined });
+  const japanese = createTranslator("ja", {}, {});
+  const options = { maximumFractionDigits: 2 };
+  assert.equal(japanese.number(1234567.891, options), "1,234,567.89");
+  assert.equal(japanese.number(1234.5, options), "1,234.5");
+  const percent = { style: "percent", maximumFractionDigits: 2 };
+  assert.equal(japanese.number(0.9467, percent), "94.67%");
+  assert.equal(japanese.number(1, percent), "100%");
+  // A count in a sentence is grouped in the same way, and no space stands before the counter.
+  const counted = createTranslator("ja", { "n.records#other": "{count}\u4ef6" }, {});
+  assert.equal(counted.plural("n.records", 1234567), "1,234,567\u4ef6");
 });
 
 test("a code without an entry reads as its words", async () => {

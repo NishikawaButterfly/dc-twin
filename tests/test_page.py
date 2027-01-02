@@ -191,11 +191,60 @@ class PageSentenceTests(unittest.TestCase):
         for loader in ("@font-face", "@import", "url("):
             with self.subTest(loader=loader):
                 self.assertNotIn(loader, styles)
-        for code in ("ar", "hi", "th", "zh-Hans"):
+        for code in ("ar", "hi", "th", "zh-Hans", "ja"):
             with self.subTest(language=code):
                 rules = re.findall(rf":root:lang\({code}\) \{{([^}}]*)\}}", styles)
                 self.assertEqual(len(rules), 1)
                 self.assertIn("--font-sans:", rules[0])
+
+    def test_japanese_and_chinese_each_name_fonts_of_their_own_letter_shapes(self) -> None:
+        # The two languages share many characters and draw them in different shapes. A font of
+        # one language in the list of the other would draw its page in the wrong shapes.
+        styles = (WEB / "styles.css").read_text(encoding="utf-8")
+        own = {
+            "ja": ("Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "Noto Sans JP"),
+            "zh-Hans": ("PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC"),
+        }
+        for code, other in (("ja", "zh-Hans"), ("zh-Hans", "ja")):
+            with self.subTest(language=code):
+                lists = re.findall(
+                    rf":root:lang\({code}\) \{{[^}}]*?--font-sans:([^;}}]*);", styles
+                )
+                self.assertEqual(len(lists), 1)
+                fonts = [font.strip().strip('"') for font in lists[0].split(",")]
+                for font in own[code]:
+                    self.assertIn(font, fonts)
+                for font in own[other]:
+                    self.assertNotIn(font, fonts)
+                self.assertEqual(fonts[-1], "sans-serif")
+                if code != "ja":
+                    continue
+                # The font of a system in Chinese holds the characters of Japanese and draws
+                # them in Chinese shapes. The Japanese fonts stand before it, so that it is
+                # never reached.
+                for system in ("ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont"):
+                    if system in fonts:
+                        for font in own[code]:
+                            self.assertLess(fonts.index(font), fonts.index(system), system)
+
+    def test_check_of_the_built_package_asks_for_the_file_of_each_language(self) -> None:
+        # A language left out of the check would be served from the checkout and never looked
+        # for in the package.
+        logic = (WEB / "i18n.js").read_text(encoding="utf-8")
+        check = (ROOT / ".github" / "try-package.sh").read_text(encoding="utf-8")
+        loops = re.findall(r"^for code in ([^;\n]*); do$", check, flags=re.MULTILINE)
+        self.assertEqual(len(loops), 1)
+        self.assertEqual(loops[0].split(), re.findall(r'\{ code: "([A-Za-z-]+)"', logic))
+
+    def test_rule_without_italics_names_each_script_that_has_none(self) -> None:
+        styles = (WEB / "styles.css").read_text(encoding="utf-8")
+        rules = re.findall(
+            r":is\(([^{}]*)\) :is\(i, em, cite, dfn, var, address\) \{\s*font-style: normal;\s*\}",
+            styles,
+        )
+        self.assertEqual(len(rules), 1)
+        named = re.findall(r":lang\(([A-Za-z-]+)\)", rules[0])
+        self.assertEqual(sorted(named), ["ar", "hi", "ja", "th", "zh-Hans"])
 
     def test_no_button_and_no_label_has_a_fixed_width(self) -> None:
         styles = re.sub(

@@ -10,7 +10,7 @@ import test from "node:test";
 import { SAME_AS_ENGLISH } from "./same-as-english.js";
 
 const LOCALES = new URL("../../web/locales/", import.meta.url);
-const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th", "pl"];
+const CODES = ["en", "es", "zh-Hans", "ar", "de", "hi", "th", "pl", "fr", "ru", "ja"];
 const FORMS = ["zero", "one", "two", "few", "many", "other"];
 const KEY = /^[a-z][a-z0-9_]*(\.[A-Za-z0-9_-]+)+(#[a-z]+)?$/;
 const PLACEHOLDER = /\{([A-Za-z][A-Za-z0-9]*)\}/g;
@@ -129,6 +129,19 @@ for (const code of CODES) {
   });
 }
 
+// A whole number of millions takes the form "many" in Spanish and in French. A sentence that
+// writes the count in digits reads there as it does for any other number.
+for (const code of ["es", "fr"]) {
+  test(`${code}: a sentence for a whole number of millions reads as the one for other numbers`, () => {
+    const messages = read(code);
+    const bases = pluralBases(messages);
+    assert.ok(bases.length > 0);
+    for (const base of bases) {
+      assert.equal(messages[`${base}#many`], messages[`${base}#other`], base);
+    }
+  });
+}
+
 test("the English text of a code is the code in words, as the page wrote it before", () => {
   const english = read("en");
   const names = { two_n: "2N", n_plus_one: "N+1", n: "N" };
@@ -142,6 +155,6 @@ test("the English text of a code is the code in words, as the page wrote it befo
   }
 });
 
-test("the list of entries that may read as in English has the eight languages", () => {
+test("the list of entries that may read as in English has the eleven languages", () => {
   assert.deepEqual(Object.keys(SAME_AS_ENGLISH).sort(), ["all", ...CODES.filter((c) => c !== "en")].sort());
 });
