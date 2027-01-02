@@ -1550,17 +1550,19 @@ function renderUps(entry) {
 }
 
 // The class of a record of the table: for an event by its kind, and for an alarm by its severity.
-// Each value of the result contract is here, those without a mark of their own too.
+// Each value of the result contract is here, those without a mark of their own too. A severity
+// comes from the engine, which gives one to an alarm and none to an event. So an event has the
+// neutral class, but for the two kinds that only end a failure or a maintenance: "cleared".
 const RECORD_CLASSES = {
   transition: new Map([
     ["system_initialization", "transition"],
     ["component_failure", "transition"],
     ["component_restore", "cleared"],
-    ["maintenance_start", "critical"],
+    ["maintenance_start", "transition"],
     ["maintenance_end", "cleared"],
     ["generator_running", "transition"],
     ["generator_start_failure", "transition"],
-    ["atomic_transfer", "warning"],
+    ["atomic_transfer", "transition"],
     ["load_step", "transition"],
     ["ups_low_energy", "transition"],
     ["ups_depleted", "transition"],
