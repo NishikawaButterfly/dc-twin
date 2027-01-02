@@ -51,7 +51,7 @@ Do not commit virtual environments, generated results, database volumes, credent
 
 Every sentence of the page is in `web/locales/en.json`, under a name that says where it is used, and each other language has a file with the same entries. `web/index.html` and the scripts hold no sentence: an element names its entry in `data-i18n`, and `web/app.js` asks for the others by name. A translation is text, without markup. A value that changes is a placeholder such as `{count}`, the same in every language.
 
-A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese and Thai, four for Polish, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
+A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese, Thai and Japanese, three for Spanish and French, four for Polish and Russian, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
 
 The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, and compares each language file with the English one. The tests that open the page in Chromium are left out of `pytest`. To run them:
 

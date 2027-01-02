@@ -21,7 +21,7 @@ and disappear when the machine stops itself.
 - Allocates power with an integer max-flow pass over component and connection ratings, in `(priority, service_order, component_id)` order. A later load can move an earlier one to another route and cannot take power from it, and batteries supply only what live sources cannot.
 - Records SHA-256 replay and state hashes plus a formula-level explanation for each metric, so the same inputs and model version reproduce the same result hash.
 - Serves stored runs through a read-only FastAPI application, a dependency-free web page, and immutable PostgreSQL records with Alembic migrations. The API exposes only the bundled reference scenarios and accepts no arbitrary topology.
-- Shows the page in English, Spanish, simplified Chinese, Arabic, German, Hindi, Thai or Polish, as the reader chooses in its header. See [the language of the page](docs/user-guide/10-running-a-scenario.md#the-language-of-the-page) and the limits below.
+- Shows the page in English, Spanish, simplified Chinese, Arabic, German, Hindi, Thai, Polish, French, Russian or Japanese, as the reader chooses in its header. See [the language of the page](docs/user-guide/10-running-a-scenario.md#the-language-of-the-page) and the limits below.
 
 The simulation kernel imports no web or database framework. Contracts, the full model rules, and the [architecture decision records](adr/) are documented under [docs/](docs/).
 
