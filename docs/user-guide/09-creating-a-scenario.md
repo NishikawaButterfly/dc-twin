@@ -58,6 +58,29 @@ That makes the horizon an input to every energy metric, and a lever you can
 pull without noticing. Two runs with different horizons are not comparable on
 any energy figure, and are barely comparable on a service ratio.
 
+What falls exactly on the horizon is recorded as state, but no time follows in
+which a load could gain or lose service. A component that fails there raises its
+alarm, and a battery that empties there raises `ups_energy_depleted`. Neither
+changes a metric, and `load_unserved` is neither raised nor cleared. Take the 2N
+reference design, lose `utility-a` at 60,000 ms and end at 600,000 ms: UPS A
+carries 800 kW for exactly those 540 s. The metrics show no loss, and the battery
+is empty.
+
+So every result says what the study leaves, in the entry `end_of_study` of its
+`explanations`. For that run its `input_refs` end with:
+
+```text
+end_of_study time_ms=600000 demand_w=1600000 served_w=800000 unserved_w=800000 transitions=1 ups_units=2
+component:ups-a energy_mj=0 in_service=true battery_w=0
+component:ups-b energy_mj=432000000000 in_service=true battery_w=0
+```
+
+800 kW of 1,600 kW would not be served in the state that the run leaves. No
+metric counts that. If `unserved_w` is above zero there, or a UPS has a
+`remaining_ms`, a longer horizon can show a loss that this run does not. The
+[model specification](../MODEL_SPECIFICATION.md#57-the-end-of-the-study) says
+what each key means.
+
 Pick the horizon to cover the story you are telling, from a stable state before
 the first event to a stable state after the last, and keep it identical across
 any set of runs you intend to compare.

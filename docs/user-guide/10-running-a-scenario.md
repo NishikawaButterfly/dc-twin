@@ -109,6 +109,11 @@ It is written sorted and indented, so it diffs cleanly in version control. It
 is also large: the ten-minute composite reference run at 1,000 ms resolution
 produces 600 timeline segments and 5,790 telemetry points.
 
+Each entry of `explanations` carries the name of a metric, but for two.
+`end_of_study` is in every completed result and says what the study leaves at its
+end, as [chapter 9](09-creating-a-scenario.md#choosing-the-horizon) describes.
+`stored_split_not_unique` is there when it applies, as chapter 6 describes.
+
 For reading it interactively, extract what you need:
 
 ```powershell
@@ -254,6 +259,36 @@ Modeled redundancy state    No path    Scenario state, not certification
 Those caveat lines are not decoration. They are the shortest correct reading of
 each number, and chapter 19 expands every one of them.
 
+**At the close of the study.** A block under the tiles says what the run leaves
+at its end, which no tile counts: whether that state would serve the whole load,
+and what each UPS holds. It does not follow the slider. For `REF-DC-2N-001` it
+reads:
+
+```text
+At the close of the study
+The state that the study leaves serves the whole load.
+ups-a: no stored energy left.
+ups-b: 120 kWh stored.
+```
+
+When the state would leave load without supply, the first sentence says how much,
+of how much, and that the metrics do not count it.
+
+A UPS that is failed or in maintenance is named as out of service, with the
+energy that it cannot use. One that is on its battery has the power that it
+supplies and the time that its energy lasts at that power, rounded down. The
+block has a symbol as well as a colour:
+
+| Mark | Colour | At the end |
+|:---:|---|---|
+| × | red | load would not be served |
+| ! | brown | all load is served, and a UPS is empty, out of service or on its battery |
+| ✓ | green | all load is served, and no UPS is in one of those states |
+
+A result of an older engine has no such block. If the page cannot read the
+figures of a result, the block shows the sentences of the server, in English,
+with the symbol — in grey.
+
 **Timeline position.** A slider across the segments, with the drawing of the
 design, the served-versus-unserved chart and the aggregate UPS energy gauge all
 following it. Dragging through the composite run:
@@ -339,6 +374,12 @@ event. So the event of a failure has the neutral mark ◆, and the alarm that th
 failure raises has a row of its own, with the red ×. The mark of an event goes
 by its kind alone: `generator_running` has the neutral mark also when the
 generator runs after a failed start.
+
+At the last step no row is shown as still to come: what falls on the end of the
+run has no step of its own. The drawing and the table of the components show that
+last step, and not the state that the run leaves. So a UPS that empties at the
+end is still on its battery there, and the block *At the close of the study* says
+that it is empty.
 
 One caution: **this table shows alarms raised and never shows alarms cleared.**
 The composite run clears `maintenance_active` at 420,000 ms and `load_unserved`

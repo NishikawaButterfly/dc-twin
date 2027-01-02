@@ -276,6 +276,8 @@ analysis and a liability.
    list means nothing on its own.
 2. **Is the horizon long enough that the situation resolved?** If the run ended
    mid-outage, the unserved figure is a floor set by where I stopped the clock.
+   Read `explanations.end_of_study` too: it says whether the state at the end would
+   serve the load, and what each UPS has left.
 3. **Am I comparing runs with the same horizon, the same demand profile and
    one deliberate difference?** If not, the comparison is not one.
 4. **Did I read `differences` in the answer of `dc-twin compare`?** It names the

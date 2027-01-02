@@ -110,7 +110,7 @@ Response: `200 OK` with a complete [`SimulationResult` v1](../contracts/result/v
 | `timeline` | Half-open constant-state segments with flows, battery energy, causal events, and state hashes |
 | `transitions`, `alarms` | External and derived state evidence |
 | `telemetry` | Deterministically derived points, each marked synthetic |
-| `explanations` | Formula, input, event, and interpretation links for key metrics, and `stored_split_not_unique` when the IDs of the UPS units decided how they share the load |
+| `explanations` | Formula, input, event, and interpretation links for key metrics, `stored_split_not_unique` when the IDs of the UPS units decided how they share the load, and, in every completed result, `end_of_study`: what the state at the end of the study would serve and what each UPS still holds, in [a fixed form](MODEL_SPECIFICATION.md#57-the-end-of-the-study) |
 
 Errors:
 

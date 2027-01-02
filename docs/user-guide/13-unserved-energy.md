@@ -62,6 +62,11 @@ stopped. The utility was never restored and the horizon simply expired at
 600,000 ms. Double the horizon and the figure doubles, with nothing about the
 design having changed.
 
+A figure of zero has the same limit. A battery can empty at the very instant at
+which the run ends, and the metrics then show no loss. The entry `end_of_study`
+in `explanations` says what the state at the end would not serve, and what each
+UPS still holds.
+
 Any unserved-energy figure is therefore a statement about a window you chose.
 Always quote the horizon alongside it.
 
