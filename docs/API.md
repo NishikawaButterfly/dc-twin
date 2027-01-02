@@ -13,6 +13,7 @@ The OpenAPI document is served at `/api/v1/openapi.json` and interactive documen
 - Successful JSON responses use `application/json`.
 - Errors use `application/problem+json` in the RFC 9457 Problem Details shape.
 - Every response carries `X-Request-ID`. A valid client-supplied `X-Request-ID` is echoed; otherwise the server creates one.
+- A `HEAD` request to a path that takes `GET` gets the status and the header fields of the `GET`, and no body. That holds for errors too. `Content-Length`, where the `GET` has it, is the length of the body of the `GET`. The server does the same work for both. The `Allow` header of a `405` lists `HEAD` wherever it lists `GET`, and a path that takes only `POST` refuses `HEAD`.
 - `run_id` is content-addressed as `run-` plus the first 16 hexadecimal characters of the computation hash.
 - `engine_version` is the version of the simulation engine. The version of the dc-twin package is `info.version` in the OpenAPI document. The two move separately. [ADR 0003](../adr/0003-engine-version.md) says what another engine version means for a result.
 

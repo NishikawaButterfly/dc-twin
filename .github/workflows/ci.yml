@@ -260,6 +260,8 @@ jobs:
       - name: Exercise health, catalog, and reference simulation
         run: |
           curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health/ready
+          curl --fail --silent --show-error --head http://127.0.0.1:8000/
+          curl --fail --silent --show-error --head http://127.0.0.1:8000/health/live
           curl --fail --silent --show-error http://127.0.0.1:8000/api/v1/reference-scenarios
           curl --fail --silent --show-error --request POST \
             http://127.0.0.1:8000/api/v1/reference-scenarios/REF-DC-2N-001/runs \
