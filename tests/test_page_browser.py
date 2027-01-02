@@ -299,7 +299,10 @@ def strings_of(value: Any) -> set[str]:
 @pytest.fixture(scope="module")
 def answered(site: str) -> set[str]:
     """What the API answers to the requests of these tests: the page may show it as it is."""
-    found = strings_of(httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json())
+    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
+    # The page does not read the designs, so their strings are not text that it may show.
+    del catalog["designs"]
+    found = strings_of(catalog)
     for scenario in (SCENARIO, OTHER_SCENARIO):
         run = httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
         found |= strings_of(run.json())

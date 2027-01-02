@@ -104,6 +104,16 @@ class ReferenceCatalog:
     def snapshot_for(self, scenario: Scenario) -> ReferenceSnapshot:
         return self.snapshots[scenario.snapshot_id]
 
+    def designs(self) -> dict[str, dict[str, Any]]:
+        """The document of each design, under the snapshot_hash of every result made from it."""
+
+        return {
+            item.snapshot.source_hash: item.raw
+            for item in sorted(
+                self.snapshots.values(), key=lambda value: value.snapshot.snapshot_id
+            )
+        }
+
     def summaries(self) -> list[dict[str, Any]]:
         return [
             {

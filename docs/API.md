@@ -20,9 +20,9 @@ The OpenAPI document is served at `/api/v1/openapi.json` and interactive documen
 
 ### `GET /api/v1/reference-scenarios`
 
-Returns the allowlisted synthetic scenarios available in this engine build.
+Returns the allowlisted synthetic scenarios available in this engine build, and the designs that they run on.
 
-Response: `200 OK`
+Response: `200 OK`. In this example, `designs` is cut short where it has an ellipsis:
 
 ```json
 {
@@ -75,11 +75,22 @@ Response: `200 OK`
       "event_count": 3,
       "data_classification": "synthetic"
     }
-  ]
+  ],
+  "designs": {
+    "56b8365e147fafdc4834152664f19af00bbc381a593ebbde06ed533d6283e27f": {
+      "schema_id": "dc-twin.electrical-design-snapshot",
+      "schema_version": "1.0.0",
+      "snapshot_id": "reference-2n",
+      ...
+    },
+    ...
+  }
 }
 ```
 
 Catalog metadata is descriptive. `modeled_redundancy` is not a Tier, code, or engineering-compliance classification.
+
+`designs` has one entry for each reference design, in the order of their `snapshot_id`. Several scenarios can run on one design. The key of an entry is the snapshot hash of the design, which is the `snapshot_hash` of every result made from it. The value is the whole [Electrical Design Snapshot v1](../contracts/electrical-design-snapshot/v1/schema.json) document. To check an entry, compare its key with the SHA-256 of the [canonical JSON](MODEL_SPECIFICATION.md#6-canonicalization-and-replay) of its value.
 
 ## Create or retrieve a deterministic run
 
