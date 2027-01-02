@@ -36,6 +36,9 @@ NOT_DOCUMENTS = frozenset(
         # The states of the engine that the tests of the page compare with, which
         # scripts/update_topology_cases.py writes.
         "tests/web/topology-cases.json",
+        # The layouts of four designs that the tests of the page compare with, which
+        # tests/web/update-topology-layouts.js writes.
+        "tests/web/topology-layouts.json",
     }
 )
 MAXIMUM_ERRORS_SHOWN = 5
