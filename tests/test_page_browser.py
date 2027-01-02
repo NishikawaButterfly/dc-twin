@@ -301,9 +301,12 @@ def strings_of(value: Any) -> set[str]:
 def answered(site: str) -> set[str]:
     """What the API answers to the requests of these tests: the page may show it as it is."""
     catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
-    # The page does not read the designs, so their strings are not text that it may show.
-    del catalog["designs"]
+    # Of a design the page shows the labels of the components, and their IDs.
+    designs = catalog.pop("designs").values()
     found = strings_of(catalog)
+    for design in designs:
+        for component in design["components"]:
+            found |= {component["id"], component["label"]}
     for scenario in (SCENARIO, OTHER_SCENARIO):
         run = httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
         found |= strings_of(run.json())
@@ -1797,3 +1800,672 @@ def test_milestone_that_matches_in_both_runs_has_the_check_mark(
         rows = screen.page.evaluate(MILESTONES)
         screen.assert_quiet()
     assert rows == [[english["comparison.alignment.matches"], '"\u2713"']] * 2
+
+
+# --------------------------------------------------------------------------------------------
+# The table with the state of each component, under the drawing
+# --------------------------------------------------------------------------------------------
+
+
+# What the engine gives at the steps of the reference scenarios, by the ID of the scenario, and
+# the recorded layout of each design, whose boxes have the order of the rows.
+CASES = {
+    json.loads((ROOT / case["scenario"]).read_text(encoding="utf-8"))["scenario_id"]: case
+    for case in json.loads(
+        (ROOT / "tests" / "web" / "topology-cases.json").read_text(encoding="utf-8")
+    )["cases"]
+    if case["scenario"].startswith("examples/synthetic/scenarios/")
+}
+LAYOUTS = json.loads(
+    (ROOT / "tests" / "web" / "topology-layouts.json").read_text(encoding="utf-8")
+)["layouts"]
+
+PATH_A = ["ats-a", "transformer-a", "switchgear-a", "ups-a", "pdu-a"]
+PATH_B = ["ats-b", "transformer-b", "switchgear-b", "ups-b", "pdu-b"]
+LOADS = ["it-load-1", "it-load-2"]
+LOADS_R = ["it-load-r1", "it-load-r2"]
+
+# The state of a component, by the name of its entry, and its power, as English writes it.
+IDLE = ("code.in_service", "0 kW")
+FAILED = ("code.failed", "0 kW")
+MAINTENANCE = ("code.maintenance", "0 kW")
+DEPLETED = ("code.ups_depleted", "0 kW")
+PASSES_800 = ("code.in_service", "800 kW")
+PASSES_1000 = ("code.in_service", "1,000 kW")
+PASSES_1600 = ("code.in_service", "1,600 kW")
+SERVED = ("topology.badge.available", "800 / 800 kW")
+UNSERVED = ("topology.badge.unavailable", "0 / 800 kW")
+
+BOTH_PATHS = {
+    IDLE: ["generator-a", "generator-b"],
+    PASSES_800: ["utility-a", "utility-b", *PATH_A, *PATH_B],
+    SERVED: LOADS,
+}
+MAINTENANCE_OF_B = {
+    PASSES_1600: ["utility-a", *PATH_A],
+    IDLE: ["generator-a", "generator-b", "utility-b", *PATH_B[:-1]],
+    MAINTENANCE: ["pdu-b"],
+    SERVED: LOADS,
+}
+LOSS_OF_A = {
+    FAILED: ["utility-a"],
+    ("code.battery_backed", "1,600 kW"): ["ups-a"],
+    PASSES_1600: ["pdu-a"],
+    IDLE: ["generator-a", *PATH_A[:3], "generator-b", "utility-b", *PATH_B[:-1]],
+    MAINTENANCE: ["pdu-b"],
+    SERVED: LOADS,
+}
+LOSS_OF_N = {
+    FAILED: ["utility-n"],
+    IDLE: ["transformer-n", "switchgear-n"],
+    ("code.battery_backed", "1,000 kW"): ["ups-n"],
+    PASSES_1000: ["pdu-n"],
+    ("topology.badge.available", "1,000 / 1,000 kW"): ["it-load-n"],
+}
+# What each of the five reference scenarios shows, by the second at which a step starts.
+STATES: dict[str, dict[int, dict[tuple[str, str], list[str]]]] = {
+    "REF-DC-2N-HEALTHY": {0: BOTH_PATHS},
+    "REF-DC-2N-001": {
+        0: BOTH_PATHS,
+        62: MAINTENANCE_OF_B,
+        120: LOSS_OF_A,
+        135: {
+            FAILED: ["utility-a", "generator-a"],
+            ("code.battery_backed", "1,600 kW"): ["ups-a"],
+            PASSES_1600: ["pdu-a"],
+            IDLE: [*PATH_A[:3], "generator-b", "utility-b", *PATH_B[:-1]],
+            MAINTENANCE: ["pdu-b"],
+            SERVED: LOADS,
+        },
+        390: {
+            FAILED: ["utility-a", "generator-a"],
+            DEPLETED: ["ups-a"],
+            IDLE: [*PATH_A[:3], "pdu-a", "generator-b", "utility-b", *PATH_B[:-1]],
+            MAINTENANCE: ["pdu-b"],
+            UNSERVED: LOADS,
+        },
+        420: {
+            FAILED: ["utility-a", "generator-a"],
+            DEPLETED: ["ups-a"],
+            IDLE: [*PATH_A[:3], "pdu-a", "generator-b", "utility-b", *PATH_B],
+            UNSERVED: LOADS,
+        },
+        422: {
+            FAILED: ["utility-a", "generator-a"],
+            DEPLETED: ["ups-a"],
+            IDLE: [*PATH_A[:3], "pdu-a", "generator-b"],
+            PASSES_1600: ["utility-b", *PATH_B],
+            SERVED: LOADS,
+        },
+    },
+    "REF-DC-2N-GEN-SUCCESS": {
+        0: BOTH_PATHS,
+        62: MAINTENANCE_OF_B,
+        120: LOSS_OF_A,
+        135: {
+            FAILED: ["utility-a"],
+            ("code.generator_running", "1,600 kW"): ["generator-a"],
+            PASSES_1600: PATH_A,
+            IDLE: ["generator-b", "utility-b", *PATH_B[:-1]],
+            MAINTENANCE: ["pdu-b"],
+            SERVED: LOADS,
+        },
+    },
+    "REF-DC-NP1-001": {
+        0: {
+            PASSES_1600: ["utility-r", "switchgear-r-in", "switchgear-r-out", "pdu-r"],
+            PASSES_800: ["ups-r1", "ups-r2"],
+            IDLE: ["ups-r3"],
+            SERVED: LOADS_R,
+        },
+        120: {
+            PASSES_800: ["utility-r", "switchgear-r-in", "ups-r1"],
+            PASSES_1600: ["switchgear-r-out", "pdu-r"],
+            FAILED: ["ups-r2"],
+            ("code.battery_backed", "800 kW"): ["ups-r3"],
+            SERVED: LOADS_R,
+        },
+        150: {
+            PASSES_1600: ["utility-r", "switchgear-r-in", "switchgear-r-out", "pdu-r"],
+            PASSES_800: ["ups-r1", "ups-r3"],
+            FAILED: ["ups-r2"],
+            SERVED: LOADS_R,
+        },
+    },
+    "REF-DC-N-001": {
+        0: {
+            PASSES_1000: ["utility-n", "transformer-n", "switchgear-n", "ups-n", "pdu-n"],
+            ("topology.badge.available", "1,000 / 1,000 kW"): ["it-load-n"],
+        },
+        120: LOSS_OF_N,
+        # The battery supplies until the end of this step, at which it is empty.
+        299: LOSS_OF_N,
+        300: {
+            FAILED: ["utility-n"],
+            IDLE: ["transformer-n", "switchgear-n", "pdu-n"],
+            DEPLETED: ["ups-n"],
+            ("topology.badge.unavailable", "0 / 1,000 kW"): ["it-load-n"],
+        },
+        420: {
+            PASSES_1000: ["utility-n", "transformer-n", "switchgear-n", "pdu-n"],
+            ("code.ups_depleted", "1,000 kW"): ["ups-n"],
+            ("topology.badge.available", "1,000 / 1,000 kW"): ["it-load-n"],
+        },
+    },
+}
+
+# The rows of the table. Fed by is a list with the ID and the rest of each line, or the text of
+# a cell without lines.
+COMPONENTS = """
+() => [...document.querySelectorAll('#topology-table tbody tr')].map((row) => {
+  const [name, state, power, fed] = row.cells;
+  const label = name.querySelector('[lang="en"]');
+  return {
+    cells: row.cells.length,
+    header: `${name.tagName} ${name.getAttribute('scope')}`,
+    id: name.querySelector('bdi').textContent,
+    label: label.textContent,
+    state: state.textContent,
+    power: power.textContent,
+    direction: power.getAttribute('dir'),
+    fed_by: fed.children.length === 0 ? fed.textContent : [...fed.children].map((line) => {
+      const id = line.querySelector('bdi').textContent;
+      return [id, line.textContent.slice(id.length).trim()];
+    }),
+  };
+})
+"""
+
+STAND_AT = """
+(step) => {
+  const slider = document.querySelector('#timeline-slider');
+  slider.value = String(step);
+  slider.dispatchEvent(new Event('input', { bubbles: true }));
+}
+"""
+
+IS_OPEN = "document.querySelector('#topology-details').open"
+
+
+def assert_table_exists(page: Page) -> None:
+    assert page.locator("#topology-details").count() == 1, "The page has no table of components."
+
+
+def open_table(page: Page) -> None:
+    """Open the table under the drawing, as a reader does."""
+    assert_table_exists(page)
+    page.click("#topology-details > summary")
+    assert page.evaluate(IS_OPEN) is True
+    assert page.is_visible("#topology-table")
+
+
+def stand_at(page: Page, scenario: str, seconds: int, site: str) -> None:
+    """Move the timeline to the step that starts at a second of the scenario."""
+    timeline = run_of_the_scenario(site, scenario).json()["timeline"]
+    page.evaluate(STAND_AT, [entry["start_ms"] for entry in timeline].index(seconds * 1_000))
+
+
+def expected_rows(scenario: str, seconds: int, words: dict[str, str]) -> list[dict[str, Any]]:
+    """The rows of a step: states and powers from STATES, and lines from what the engine gave."""
+    case = CASES[scenario]
+    design = json.loads((ROOT / case["snapshot"]).read_text(encoding="utf-8"))
+    step = next(entry for entry in case["steps"] if entry["start_ms"] == seconds * 1_000)
+    flows = step["connection_flow_w"]
+    labels = {component["id"]: component["label"] for component in design["components"]}
+    groups = STATES[scenario][seconds].items()
+    shown = {name: group for group, names in groups for name in names}
+    rows = []
+    for box in LAYOUTS[case["snapshot"]]["boxes"]:
+        entry, power = shown[box["id"]]
+        entering = [item for item in design["connections"] if item["to_component"] == box["id"]]
+        lines = [
+            [
+                item["from_component"],
+                f"{flows[item['id']] / 1_000:,g} kW"
+                if item["id"] in flows
+                else words["topology.line.none"],
+            ]
+            for item in sorted(entering, key=lambda item: item["id"])
+        ]
+        rows.append(
+            {
+                "cells": 4,
+                "header": "TH row",
+                "id": box["id"],
+                "label": labels[box["id"]],
+                "state": words[entry],
+                "power": power,
+                "direction": "ltr",
+                "fed_by": lines or "\u2014",
+            }
+        )
+    assert len(rows) == len(shown) == len(labels), scenario
+    assert sum(len(row["fed_by"]) for row in rows if row["fed_by"] != "\u2014") == len(
+        design["connections"]
+    ), scenario
+    return rows
+
+
+def answer_with(page: Page, address: str, document: dict[str, Any], status: int = 200) -> None:
+    """Answer the requests for an address with a document in place of the server."""
+    page.route(
+        address,
+        lambda route: route.fulfill(
+            status=status, content_type="application/json", body=json.dumps(document)
+        ),
+    )
+
+
+CATALOG = "**/api/v1/reference-scenarios"
+RUNS = "**/api/v1/reference-scenarios/*/runs"
+
+
+@pytest.mark.parametrize("scenario", list(STATES))
+def test_table_says_the_state_of_each_component_of_a_reference_scenario(
+    chromium: Browser, site: str, english: dict[str, str], scenario: str
+) -> None:
+    """A row for each component in the order of the layout, and a line for each connection."""
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page, scenario)
+        open_table(page)
+        for seconds in STATES[scenario]:
+            stand_at(page, scenario, seconds, site)
+            expected = expected_rows(scenario, seconds, english)
+            assert page.evaluate(COMPONENTS) == expected, (scenario, seconds)
+        screen.assert_quiet()
+
+
+# Steps that together have every state word of the reference scenarios.
+STEPS_IN_EACH_LANGUAGE = [
+    ("REF-DC-2N-001", 135),
+    ("REF-DC-2N-001", 390),
+    ("REF-DC-2N-GEN-SUCCESS", 135),
+]
+
+
+def in_digits(text: str) -> str:
+    """A power without the separators of its language, and any other text as it is."""
+    return re.sub(r"[.,\s]", "", text) if text.endswith(" kW") else text
+
+
+def without_separators(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            **row,
+            "power": in_digits(row["power"]),
+            "fed_by": row["fed_by"]
+            if isinstance(row["fed_by"], str)
+            else [[name, in_digits(text)] for name, text in row["fed_by"]],
+        }
+        for row in rows
+    ]
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_table_is_in_the_language_of_the_page(
+    chromium: Browser, site: str, english: dict[str, str], code: str
+) -> None:
+    """Every word is the one of the language file, but for the labels, which are data."""
+    words = sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        open_table(page)
+        for scenario, seconds in STEPS_IN_EACH_LANGUAGE:
+            run_scenario(page, scenario)
+            stand_at(page, scenario, seconds, site)
+            shown = without_separators(page.evaluate(COMPONENTS))
+            expected = without_separators(expected_rows(scenario, seconds, words))
+            assert shown == expected, (code, scenario, seconds)
+        title = words["topology.table.title"]
+        assert page.locator("#topology-details > summary").text_content() == title
+        assert page.locator("#topology-details .table-scroll").get_attribute("aria-label") == title
+        assert page.locator("#topology-table thead th").all_text_contents() == [
+            words["evidence.column.component"],
+            words["topology.table.state"],
+            words["topology.table.power"],
+            words["topology.table.fed_by"],
+        ]
+        if code != "en":
+            assert left_in_english(page.evaluate(COLLECT), english, words) == []
+        screen.assert_quiet()
+
+
+def test_table_says_two_states_and_a_demand_that_is_not_known(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """What no reference scenario has: the page gets a result with two steps that were made up.
+
+    In the first one a component is failed and in maintenance at once, and the demands of both
+    loads have changed in a shortage, so the step does not say them. In the second one a load has
+    no demand, and the other one is failed.
+    """
+    result = run_of_the_scenario(site).json()
+    step, event = result["timeline"][0], result["transitions"][0]
+    result["timeline"] = [
+        {
+            **step,
+            "served_w": 300_500,
+            "unserved_w": 1_000_000,
+            "demand_w": 1_300_500,
+            "load_service_w": {"it-load-1": 300_500, "it-load-2": 0},
+        },
+        {
+            **step,
+            "start_ms": 1_000,
+            "served_w": 0,
+            "unserved_w": 0,
+            "demand_w": 0,
+            "load_service_w": {"it-load-1": 0, "it-load-2": 0},
+        },
+    ]
+    result["transitions"] = [
+        {**event, "time_ms": time_ms, "event_kind": kind, "target_id": target}
+        for time_ms, kind, target in (
+            (0, "component_failure", "utility-a"),
+            (0, "maintenance_start", "utility-a"),
+            (0, "load_step", "it-load-1"),
+            (0, "load_step", "it-load-2"),
+            (1_000, "component_failure", "it-load-2"),
+        )
+    ]
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        answer_with(page, RUNS, result)
+        run_scenario(page)
+        open_table(page)
+        both = f"{english['code.failed']} \u00b7 {english['code.maintenance']}"
+        unknown = english["topology.badge.unknown"]
+        expected = [
+            {
+                "utility-a": (both, "0 kW"),
+                "it-load-1": (unknown, "300.5 kW"),
+                "it-load-2": (unknown, "0 kW"),
+            },
+            {
+                "utility-a": (both, "0 kW"),
+                "it-load-1": (english["code.no_demand"], "0 / 0 kW"),
+                "it-load-2": (english["code.failed"], "0 kW"),
+            },
+        ]
+        for index, wanted in enumerate(expected):
+            page.evaluate(STAND_AT, index)
+            rows = {row["id"]: (row["state"], row["power"]) for row in page.evaluate(COMPONENTS)}
+            assert {name: rows[name] for name in wanted} == wanted, index
+        screen.assert_quiet()
+
+
+# How the table is drawn: where each column starts, the left edge of each character of the texts
+# that read from left to right in every language, and the right edges of the last heading and of
+# the IDs under it.
+DRAWN_TABLE = """
+() => {
+  const characters = (element) => {
+    const node = element.firstChild;
+    const lefts = [];
+    for (let index = 0; index < node.length; index += 1) {
+      if (node.nodeValue[index].trim()) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        lefts.push(range.getBoundingClientRect().left);
+      }
+    }
+    return { text: element.textContent, lefts };
+  };
+  const all = (selector) =>
+    [...document.querySelectorAll(`#topology-table ${selector}`)].map(characters);
+  const rightOf = (element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().right;
+  };
+  return {
+    columns: [...document.querySelectorAll('#topology-table thead th')].map(
+      (cell) => cell.getBoundingClientRect().left,
+    ),
+    names: all('bdi'),
+    powers: [...all('td[dir="ltr"]'), ...all('td [dir="ltr"]')],
+    heading: rightOf(document.querySelector('#topology-table thead th:last-child')),
+    feeders: [...document.querySelectorAll('#topology-table td bdi')].map(rightOf),
+  };
+}
+"""
+
+
+def test_table_in_arabic_is_mirrored_and_keeps_identifiers_and_powers(
+    chromium: Browser, site: str
+) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        wait_for_language(page, "ar")
+        run_scenario(page)
+        open_table(page)
+        stand_at(page, SCENARIO, 62, site)
+        assert page.evaluate(STYLE, "#topology-table th")["direction"] == "rtl"
+        drawn = page.evaluate(DRAWN_TABLE)
+        assert len(drawn["columns"]) == 4, drawn["columns"]
+        assert drawn["columns"] == sorted(drawn["columns"], reverse=True), drawn["columns"]
+        # An ID in each of the 16 rows and for each of the 20 connections. A power in each row
+        # and for each of the 13 connections that are not open.
+        assert (len(drawn["names"]), len(drawn["powers"])) == (36, 29), drawn
+        for text in drawn["names"] + drawn["powers"]:
+            assert len(text["lefts"]) > 2, text
+            assert text["lefts"] == sorted(text["lefts"]), text
+        # What feeds a component starts at the right, under the heading of its column.
+        assert len(drawn["feeders"]) == 20, drawn["feeders"]
+        for right in drawn["feeders"]:
+            assert abs(right - drawn["heading"]) < 1, (right, drawn["heading"])
+        screen.assert_quiet()
+
+
+FRAME_OF_THE_TABLE = """
+() => {
+  const frame = document.querySelector('#topology-details .table-scroll');
+  const table = document.querySelector('#topology-table');
+  return {
+    scroll: frame.scrollWidth,
+    client: frame.clientWidth,
+    least: getComputedStyle(table).minWidth,
+    styles: document.querySelectorAll('#topology-details [style]').length,
+  };
+}
+"""
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_table_scrolls_in_its_frame_and_not_the_page(
+    chromium: Browser, site: str, code: str
+) -> None:
+    with opened(chromium, viewport=NARROW) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        open_table(page)
+        stand_at(page, SCENARIO, 390, site)
+        assert_no_overflow(page, "open table")
+        frame = page.evaluate(FRAME_OF_THE_TABLE)
+        assert frame["scroll"] > frame["client"], frame
+        assert frame["least"] == "460px", frame
+        assert frame["styles"] == 0, frame
+        screen.assert_quiet()
+
+
+def test_table_is_opened_and_reached_with_the_keyboard_alone(chromium: Browser, site: str) -> None:
+    summary = "document.activeElement.matches('#topology-details > summary')"
+    frame = "document.activeElement.matches('#topology-details .table-scroll')"
+    with opened(chromium, viewport=NARROW) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        assert page.evaluate("document.activeElement.id") == "timeline-slider"
+        assert_table_exists(page)
+        page.keyboard.press("Tab")
+        assert page.evaluate(summary) is True
+        assert page.evaluate(IS_OPEN) is False
+        page.keyboard.press("Enter")
+        assert page.evaluate(IS_OPEN) is True
+        page.keyboard.press("Tab")
+        assert page.evaluate(frame) is True
+        page.keyboard.press("ArrowRight")
+        wait_for(page, "document.activeElement.scrollLeft > 0")
+        page.keyboard.press("Shift+Tab")
+        assert page.evaluate(summary) is True
+        page.keyboard.press("Enter")
+        assert page.evaluate(IS_OPEN) is False
+        screen.assert_quiet()
+
+
+def test_table_stays_open_or_closed_as_the_reader_left_it(chromium: Browser, site: str) -> None:
+    german = sentences(site, "de")
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        open_table(page)
+        for is_open in (True, False):
+            if not is_open:
+                page.click("#topology-details > summary")
+            stand_at(page, SCENARIO, 120, site)
+            assert page.evaluate(IS_OPEN) is is_open, "slider"
+            assert len(page.evaluate(COMPONENTS)) == 16
+
+            page.select_option("#language-select", "de")
+            wait_for_language(page, "de")
+            assert page.evaluate(IS_OPEN) is is_open, "language"
+            rows = {row["id"]: row["state"] for row in page.evaluate(COMPONENTS)}
+            assert rows["ups-a"] == german["code.battery_backed"], rows
+
+            run_scenario(page, OTHER_SCENARIO)
+            assert page.evaluate(IS_OPEN) is is_open, "scenario"
+            assert len(page.evaluate(COMPONENTS)) == 6
+
+            page.select_option("#language-select", "en")
+            wait_for_language(page, "en")
+            run_scenario(page)
+        screen.assert_quiet()
+
+
+def test_table_is_in_no_live_region(chromium: Browser, site: str) -> None:
+    """A move of the timeline must not make a screen reader read every row."""
+    regions = "[aria-live], [role='status'], [role='alert'], [role='log'], output"
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        open_table(page)
+        around = f'document.querySelector("#topology-table").closest("{regions}") === null'
+        assert page.evaluate(around) is True
+        assert page.locator("#topology-details").locator(regions).count() == 0
+        screen.assert_quiet()
+
+
+def test_table_is_of_the_design_that_the_result_names(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """The snapshot hash of a result finds its design, and not the scenario that was asked for."""
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        answer_with(page, RUNS, run_of_the_scenario(site, OTHER_SCENARIO).json())
+        run_scenario(page, SCENARIO)
+        open_table(page)
+        stand_at(page, OTHER_SCENARIO, 120, site)
+        assert page.evaluate(COMPONENTS) == expected_rows(OTHER_SCENARIO, 120, english)
+        screen.assert_quiet()
+
+
+# Ways in which the page has no design for a result.
+WITHOUT_A_DESIGN = ["no designs", "a list of designs", "other designs", "a made-up hash"]
+
+
+@pytest.mark.parametrize("fault", WITHOUT_A_DESIGN)
+def test_result_without_its_design_has_no_table_and_keeps_its_numbers(
+    chromium: Browser, site: str, fault: str
+) -> None:
+    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
+    result = run_of_the_scenario(site).json()
+    if fault == "no designs":
+        del catalog["designs"]
+    elif fault == "a list of designs":
+        catalog["designs"] = list(catalog["designs"].values())
+    elif fault == "other designs":
+        del catalog["designs"][result["snapshot_hash"]]
+    else:
+        # Every object of JavaScript has a member with this name.
+        result["snapshot_hash"] = "constructor"
+    with opened(chromium) as screen:
+        page = screen.page
+        answer_with(page, CATALOG, catalog)
+        answer_with(page, RUNS, result)
+        load(screen, f"{site}/?lang=en")
+        run_scenario(page)
+        assert_table_exists(page)
+        assert page.is_hidden("#topology-details")
+        assert page.evaluate(COMPONENTS) == []
+        stand_at(page, SCENARIO, 390, site)
+        assert page.is_hidden("#topology-details")
+        assert page.locator("#metric-served").inner_text() == "252.44 kWh"
+        assert page.locator("#unserved-now").inner_text() == "1,600 kW"
+        assert len(page.evaluate(BOXES)) == 5
+        assert page.is_visible("#evidence-body")
+
+        # With an answer that has the design, a new run has its table.
+        page.unroute(CATALOG)
+        page.unroute(RUNS)
+        page.click("#refresh-button")
+        wait_for(page, "document.querySelector('#refresh-button').disabled === false")
+        run_scenario(page)
+        assert page.is_visible("#topology-details")
+        assert len(page.evaluate(COMPONENTS)) == 16
+        screen.assert_quiet()
+
+
+def test_failed_refresh_of_the_catalog_leaves_the_table(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        open_table(page)
+        answer_with(page, CATALOG, {}, status=503)
+        page.click("#refresh-button")
+        page.wait_for_selector("#status-panel.status-error")
+        stand_at(page, SCENARIO, 120, site)
+        assert page.evaluate(COMPONENTS) == expected_rows(SCENARIO, 120, english)
+        assert page.is_visible("#topology-table")
+        assert_only_the_failed_request_is_reported(screen)
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_picture_of_the_open_table_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, code: str, tmp_path: Path
+) -> None:
+    """The panel of the drawing with the table open, at a step with five of the state words."""
+    folder = Path(SCREENSHOTS) if SCREENSHOTS else tmp_path
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"table-{code}-1280.png"
+    with opened(chromium, viewport=WIDE) as screen:
+        screen.page.emulate_media(reduced_motion="reduce")
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        open_table(page)
+        stand_at(page, SCENARIO, 390, site)
+        ready_for_a_picture(page)
+        # A picture of an element that is higher than the window draws the hidden skip link over
+        # it. So this is a part of the picture of the full page.
+        panel = page.locator(".topology-panel").bounding_box()
+        assert panel is not None
+        page.screenshot(path=str(target), full_page=True, clip=panel)
+        assert target.stat().st_size > 10_000
+        screen.assert_quiet()

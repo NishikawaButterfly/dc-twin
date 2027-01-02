@@ -276,7 +276,10 @@ class PageSentenceTests(unittest.TestCase):
         values = english()
         known = {key.split("#")[0] for key in values}
         asked = set(markup().keys)
-        script = (WEB / "app.js").read_text(encoding="utf-8")
+        # topology.js names the state words of a component, and app.js writes them.
+        script = "\n".join(
+            (WEB / name).read_text(encoding="utf-8") for name in ("app.js", "topology.js")
+        )
         asked |= set(re.findall(r'"([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_#-]+)+)"', script))
         asked -= {name for name in asked if name.endswith((".js", ".json", ".csv"))}
         self.assertEqual(sorted(asked - known), [])
@@ -310,7 +313,8 @@ class PageSentenceTests(unittest.TestCase):
         page = markup()
         self.assertEqual(page.scripts, [{"type": "module", "src": "./app.js"}])
         script = (WEB / "app.js").read_text(encoding="utf-8")
-        self.assertIn('from "./i18n.js";', script)
+        for module in ("i18n.js", "topology.js"):
+            self.assertIn(f'from "./{module}";', script)
         self.assertIn(f'content="{POLICY}"', (WEB / "index.html").read_text(encoding="utf-8"))
 
 
