@@ -26,6 +26,8 @@ Preferred scenario-list response:
 }
 ```
 
+The API also answers with `designs`, the document of each reference design under its snapshot hash. The page does not read it yet.
+
 Preferred run response fields are:
 
 - Provenance: `run_id`, `computation_hash`, `snapshot_hash`, `scenario_hash`, and `engine_version`.

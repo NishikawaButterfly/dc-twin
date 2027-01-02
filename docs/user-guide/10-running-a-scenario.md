@@ -154,8 +154,9 @@ must not be exposed to an untrusted network.
 Full documentation is in [API.md](../API.md). In analysis terms there are five.
 
 **Catalog.** `GET /api/v1/reference-scenarios` lists the five allowlisted
-fixtures with their labels, horizons and event counts. The response also
-carries the standing disclaimer:
+fixtures with their labels, horizons and event counts. Its `designs`
+has the whole document of each topology that they run on, under its snapshot
+hash. The response also carries the standing disclaimer:
 
 ```text
 Deterministic active-power capacity simulation; not AC power flow, protection,
