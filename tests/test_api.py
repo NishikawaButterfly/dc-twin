@@ -259,14 +259,16 @@ class ApiTests(unittest.TestCase):
         sentences = self.client.get("/locales/en.json").json()
         self.assertEqual(sentences["header.brand.name"], "Electrical Simulator")
 
-    def test_page_says_that_its_drawing_is_not_the_design(self) -> None:
-        # The page has one fixed drawing. Until it draws the design, it says so.
-        self.assertIn('data-i18n="topology.note.layout"', self.client.get("/").text)
+    def test_page_explains_its_drawing_and_has_a_note_for_a_missing_design(self) -> None:
+        page = self.client.get("/").text
         sentences = self.client.get("/locales/en.json").json()
-        self.assertIn(
-            "It is not drawn from the design of the result.", sentences["topology.note.layout"]
-        )
-        self.assertNotIn("Topology at selected time", " ".join(sentences.values()))
+        for entry in ("topology.note.lines", "topology.no_design"):
+            with self.subTest(entry=entry):
+                self.assertIn(f'data-i18n="{entry}"', page)
+                self.assertIn(entry, sentences)
+        # The note of the fixed drawing that the page had before.
+        self.assertNotIn("topology.note.layout", page)
+        self.assertNotIn("topology.note.layout", sentences)
 
     def test_static_assets_carry_executable_media_types(self) -> None:
         # Every response is nosniff, so a text/plain guess (seen on Windows,

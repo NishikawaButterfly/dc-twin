@@ -254,8 +254,8 @@ Modeled redundancy state    No path    Scenario state, not certification
 Those caveat lines are not decoration. They are the shortest correct reading of
 each number, and chapter 19 expands every one of them.
 
-**Timeline position.** A slider across the segments, with the topology diagram,
-the served-versus-unserved chart and the aggregate UPS energy gauge all
+**Timeline position.** A slider across the segments, with the drawing of the
+design, the served-versus-unserved chart and the aggregate UPS energy gauge all
 following it. Dragging through the composite run:
 
 ```text
@@ -269,17 +269,39 @@ Step 426/600 at T+07:05. Reported modeled state: Single path.
 This is the explorer's real strength: it is the fastest way to find *where* in
 a run the state changed, before going to the JSON for the exact figures.
 
-The diagram is not a drawing of the design. It has one fixed layout, two paths
-and one box for all loads, and it puts a source on path A or B when `a` or `b`
-is one of the parts of its ID between hyphens, as in `utility-a`. A bus that
-both paths share and a third source do not appear in it
-([#117](https://github.com/NishikawaButterfly/dc-twin/issues/117)). Read the
-design from the snapshot.
+**The design at the selected time.** The drawing has every component of the
+design of the result, from the sources at the top to the loads at the bottom,
+and a line for each connection. Two lines that cross are not joined: lines meet
+only at a box. Each line is one of three kinds:
 
-**State of each component.** Under the diagram, *State of each component* opens
-a table that comes from the design of the result and follows the slider. It has
-a row for each component, from the sources down to the loads, so it also has
-what the diagram leaves out, such as a bus that both paths share. *State* says
+| Line | The connection |
+|---|---|
+| thick | carries power |
+| thin | could carry power and carries none |
+| dashed | cannot carry power: it is open, or a component at one of its ends is out of service |
+
+A box has a symbol and the ID of its component. Under them it says when the
+component is failed or in maintenance, when a generator runs, and when a UPS is
+on its battery or has an empty one. Then comes the power, as in the table below.
+A component out of service shows no power.
+
+| Symbol | The component |
+|:---:|---|
+| ✓ | carries power, is a generator that runs, or is a load that receives its whole demand |
+| ○ | is in service, carries no power and has none of the other marks, or is a load without demand |
+| ! | is a UPS on its battery or with an empty one, or a load that receives a part of its demand |
+| × | is failed or in maintenance, or is a load that receives nothing |
+| — | is a load whose demand the result does not say |
+
+An ID of more than 22 characters is shortened in its box. Point at the box for
+the whole ID, the label, the state and the power, and at a line for the ID of
+the connection. The drawing keeps its size, so a wide design scrolls sideways
+in its frame, also with the arrow keys once the frame has the focus. A result
+whose design is not in the catalogue is not drawn, and a note says so.
+
+**State of each component.** Under the drawing, *State of each component* opens
+a table that says the same in words and follows the slider. It has a row for
+each component, from the sources down to the loads. *State* says
 whether the component is failed, in maintenance or in service, and in service
 does not mean that it carries power. A generator that runs, a UPS on its battery
 or with an empty one, and a load have words of their own. *Power* is what enters
@@ -382,9 +404,9 @@ number as English does. Units are SI symbols and are not translated.
 
 Limits:
 
-- In Arabic the page is laid out from right to left. The drawing of the two
-  paths, the timeline with its slider, the bars, the values, the identifiers
-  and the hashes keep left to right. A name in the drawing reads in its own
+- In Arabic the page is laid out from right to left. The drawing of the design,
+  the timeline with its slider, the bars, the values, the identifiers and the
+  hashes keep left to right. A state word in the drawing reads in its own
   direction.
 - An error answer has a translated heading, and under it the sentence of the
   server, in English.

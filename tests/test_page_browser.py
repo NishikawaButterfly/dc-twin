@@ -82,9 +82,11 @@ SCENARIO = "REF-DC-2N-001"
 OTHER_SCENARIO = "REF-DC-N-001"
 
 OPEN, CLOSE = "\u27e6", "\u27e7"
+# The two marks around a value that keeps its own direction. They draw nothing.
+ISOLATION = "\u2068\u2069"
 
-# What the page may show outside the marks without a language file: marks of the drawing and
-# of the brand, units, and the letters of the two paths.
+# What the page may show outside the marks without a language file: marks of the page and of
+# the brand, units, and the letters A and B of the first view and of a comparison.
 SYMBOLS = {"DT", "A", "B", "i", "kW", "kWh", "dc-twin"}
 ELAPSED = re.compile(r"T\+\d\d:\d\d(:\d\d)?")
 PLACEHOLDER = re.compile(r"\{[A-Za-z][A-Za-z0-9]*\}")
@@ -150,7 +152,7 @@ COLLECT = """
 """
 
 # Each element that is drawn and reaches past an edge of the window. A table scrolls in its own
-# frame, and the drawing is scaled as a whole.
+# frame, and so does the drawing.
 OVERFLOW = """
 () => {
   const width = document.documentElement.clientWidth;
@@ -301,12 +303,14 @@ def strings_of(value: Any) -> set[str]:
 def answered(site: str) -> set[str]:
     """What the API answers to the requests of these tests: the page may show it as it is."""
     catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
-    # Of a design the page shows the labels of the components, and their IDs.
+    # Of a design the page shows the labels of the components, and the IDs of the components and
+    # of the connections.
     designs = catalog.pop("designs").values()
     found = strings_of(catalog)
     for design in designs:
         for component in design["components"]:
             found |= {component["id"], component["label"]}
+        found |= {connection["id"] for connection in design["connections"]}
     for scenario in (SCENARIO, OTHER_SCENARIO):
         run = httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
         found |= strings_of(run.json())
@@ -405,11 +409,15 @@ def wait_until_idle(page: Page) -> None:
     page.wait_for_selector('#run-button[aria-busy="false"]', state="attached")
 
 
-def run_scenario(page: Page, scenario: str = SCENARIO) -> None:
+def run_to_the_first_step(page: Page, scenario: str = SCENARIO) -> None:
     page.select_option("#scenario-select", scenario)
     page.click("#run-button")
     page.wait_for_selector("#results:not([hidden])")
     wait_until_idle(page)
+
+
+def run_scenario(page: Page, scenario: str = SCENARIO) -> None:
+    run_to_the_first_step(page, scenario)
     page.focus("#timeline-slider")
     page.keyboard.press("End")
     wait_for(page, "document.querySelector('#timeline-slider').value !== '0'")
@@ -466,7 +474,7 @@ def unmarked(pieces: list[dict[str, str]], answered: set[str]) -> list[str]:
             elif character == CLOSE:
                 depth -= 1
                 assert depth >= 0, f"A mark closes too often in {piece['where']}."
-            elif depth == 0:
+            elif depth == 0 and character not in ISOLATION:
                 outside.append(character)
         if piece["kind"] == "attribute":
             assert depth == 0, f"A mark stays open in {piece['where']}."
@@ -1115,64 +1123,6 @@ def test_page_is_mirrored_from_right_to_left_without_overflow(
         screen.assert_quiet()
 
 
-BOXES = """
-[...document.querySelectorAll('#topology-diagram g')].map((group) => {
-  const frame = group.querySelector('rect');
-  const edges = (element) => {
-    const box = element.getBoundingClientRect();
-    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
-  };
-  return {
-    name: group.querySelector('.topology-label').textContent,
-    scale: frame.getBoundingClientRect().width / Number(frame.getAttribute('width')),
-    box: edges(frame),
-    symbol: edges(group.querySelector('.topology-symbol')),
-    label: edges(group.querySelector('.topology-label')),
-  };
-})
-"""
-
-MOVE_TIMELINE = """
-(() => {
-  const slider = document.querySelector('#timeline-slider');
-  slider.value = String(Math.round(Number(slider.max) * %s));
-  slider.dispatchEvent(new Event('input', { bubbles: true }));
-  return true;
-})()
-"""
-
-
-@pytest.mark.parametrize("code", CODES)
-def test_symbol_and_name_of_a_box_of_the_drawing_do_not_meet(
-    chromium: Browser, site: str, code: str
-) -> None:
-    """In each box the state symbol and the name stand apart, and both lie inside the box."""
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang={code}")
-        page = screen.page
-        wait_for_language(page, code)
-        run_scenario(page)
-        for share in (0, 0.3, 0.62, 0.9):
-            page.evaluate(MOVE_TIMELINE % share)
-            boxes = page.evaluate(BOXES)
-            assert len(boxes) == 5, boxes
-            for found in boxes:
-                where = f"{code} at {share}: {found}"
-                box, symbol, label = found["box"], found["symbol"], found["label"]
-                gap = 4 * found["scale"]
-                assert symbol["right"] > symbol["left"] and label["right"] > label["left"], where
-                apart = (
-                    symbol["right"] + gap <= label["left"] or label["right"] + gap <= symbol["left"]
-                )
-                assert apart, where
-                for text in (symbol, label):
-                    assert text["left"] >= box["left"] - 0.5, where
-                    assert text["right"] <= box["right"] + 0.5, where
-                    assert text["top"] >= box["top"] - 0.5, where
-                    assert text["bottom"] <= box["bottom"] + 0.5, where
-        screen.assert_quiet()
-
-
 # A share of the scenario as each language writes it: German and Spanish put a space that does
 # not break before the sign, and English none. Polish has a decimal comma and no space. French
 # and Russian have a decimal comma and a space that does not break, which can be the narrow one.
@@ -1202,353 +1152,13 @@ def test_share_of_the_scenario_is_written_as_the_language_writes_a_percentage(
         screen.assert_quiet()
 
 
-NAMES_OF_THE_BOXES = """
-[...document.querySelectorAll('#topology-diagram .topology-line')].map((line) => {
-  const text = line.textContent;
-  const last = (pattern) => {
-    for (let index = text.length - 1; index >= 0; index -= 1) {
-      if (pattern.test(text[index])) {
-        return index;
-      }
-    }
-    return -1;
-  };
-  const edges = (index) => {
-    if (index < 0) {
-      return null;
-    }
-    const box = line.getExtentOfChar(index);
-    return { left: box.x, right: box.x + box.width };
-  };
-  return {
-    text,
-    symbol: edges(0),
-    word: edges(text.search(/[\\u0600-\\u06FF]/)),
-    letter: edges(last(/[A-Za-z]/)),
-  };
-})
-"""
-
-
-def test_name_of_a_box_in_arabic_is_drawn_in_its_reading_order(
-    chromium: Browser, site: str
-) -> None:
-    """The name of a source or of a path ends with the Latin letter of the path.
-
-    The drawing keeps left to right. Without an isolation of the name the browser draws that
-    letter at the right of the Arabic word, where the name begins, and it reads as "A source".
-    """
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang=ar")
-        page = screen.page
-        wait_for_language(page, "ar")
-        run_scenario(page)
-        names = [
-            found
-            for found in page.evaluate(NAMES_OF_THE_BOXES)
-            if found["word"] and found["letter"]
-        ]
-        assert names, "No name of the drawing has an Arabic word and a Latin letter."
-        for found in names:
-            # In a name that reads from right to left, what comes later stands to the left.
-            assert found["letter"]["right"] <= found["word"]["left"] + 0.5, found
-            # The state symbol keeps its place, at the left of the whole name.
-            assert found["symbol"]["right"] <= found["letter"]["left"] + 0.5, found
-        screen.assert_quiet()
-
-
-# What the drawing shows of the two paths: the kind in the class of each box and of each line,
-# the symbol and the second line of each box, the badge of the load and the step of the timeline.
-DRAWING = """
-(() => {
-  const kind = (element) =>
-    [...element.classList]
-      .filter((name) => name.startsWith('is-'))
-      .map((name) => name.slice(3))
-      .join(' ');
-  const boxes = [...document.querySelectorAll('#topology-diagram g')].map((group) => ({
-    kind: kind(group.querySelector('rect')),
-    symbol: group.querySelector('.topology-symbol').textContent,
-    detail: group.querySelector('.topology-detail').textContent,
-  }));
-  const lines = [...document.querySelectorAll('#topology-diagram .topology-edge')].map(kind);
-  const slider = document.querySelector('#timeline-slider');
-  return {
-    source_a: boxes[0],
-    path_a: boxes[1],
-    source_b: boxes[2],
-    path_b: boxes[3],
-    lines_a: lines.slice(0, 2),
-    lines_b: lines.slice(2, 4),
-    badge: document.querySelector('#topology-status').textContent,
-    step: Number(slider.value),
-    steps: Number(slider.max) + 1,
-  };
-})()
-"""
-
-SYMBOL = {"available": "\u2713", "constrained": "!", "unavailable": "\u00d7", "unknown": "\u2014"}
-
-# A text that a result can give as the state of a path, and the kind that the drawing gives it.
-KIND_OF_A_STATE = [
-    # The words that the page has always known.
-    ("available", "available"),
-    ("online", "available"),
-    ("energized", "available"),
-    ("closed", "available"),
-    ("active", "available"),
-    ("serving", "available"),
-    ("healthy", "available"),
-    ("normal", "available"),
-    ("constrained", "constrained"),
-    ("limited", "constrained"),
-    ("degraded", "constrained"),
-    ("warning", "constrained"),
-    ("transfer", "constrained"),
-    ("partial", "constrained"),
-    ("unavailable", "unavailable"),
-    ("offline", "unavailable"),
-    ("failed", "unavailable"),
-    ("open", "unavailable"),
-    ("maintenance", "unavailable"),
-    ("isolated", "unavailable"),
-    ("tripped", "unavailable"),
-    ("fault", "unavailable"),
-    # A word that says the contrary of a word for an available path.
-    ("inactive", "unavailable"),
-    ("unhealthy", "unavailable"),
-    ("abnormal", "unavailable"),
-    ("de-energized", "unavailable"),
-    ("deenergized", "unavailable"),
-    ("de_energized", "unavailable"),
-    ("not available", "unavailable"),
-    ("not_available", "unavailable"),
-    # Capitals, and a word among others.
-    ("Unavailable", "unavailable"),
-    ("ONLINE", "available"),
-    ("source_unavailable", "unavailable"),
-    ("path_online", "available"),
-    # Words of more than one kind: the most severe kind is drawn.
-    ("available, transfer in progress", "constrained"),
-    ("closed after a fault", "unavailable"),
-    ("degraded and tripped", "unavailable"),
-    ("online, limited, isolated", "unavailable"),
-    # A known word inside a longer word says nothing, and neither does an unknown or a missing one.
-    ("interactive", "unknown"),
-    ("pending", "unknown"),
-    ("", "unknown"),
-]
-
-
 def run_of_the_scenario(site: str, scenario: str = SCENARIO) -> httpx.Response:
     return httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
 
 
-def test_kind_of_a_state_is_decided_by_its_whole_words(chromium: Browser, site: str) -> None:
-    """The box of a path, its lines and the box of its source follow the words of its state.
-
-    The page gets the result of the scenario with other steps: each one gives path A a text of
-    the table as its state. So the table goes through the drawing, as a reader sees it.
-    """
-    answer = run_of_the_scenario(site)
-    result = answer.json()
-    step = result["timeline"][0]
-    result["timeline"] = [
-        {**step, "path_states": {"A": text, "B": "available"}} for text, _ in KIND_OF_A_STATE
-    ]
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang=en")
-        page = screen.page
-        page.route(
-            "**/api/v1/reference-scenarios/*/runs",
-            lambda route: route.fulfill(
-                status=answer.status_code, content_type="application/json", body=json.dumps(result)
-            ),
-        )
-        run_scenario(page)
-        last = len(KIND_OF_A_STATE) - 1
-        wrong = []
-        for index, (text, kind) in enumerate(KIND_OF_A_STATE):
-            page.evaluate(MOVE_TIMELINE % (index / last))
-            drawn = page.evaluate(DRAWING)
-            assert (drawn["step"], drawn["steps"]) == (index, last + 1), drawn
-            found = {
-                "box": drawn["path_a"]["kind"],
-                "symbol": drawn["path_a"]["symbol"],
-                "lines": drawn["lines_a"],
-                "source": drawn["source_a"]["kind"],
-            }
-            expected = {"box": kind, "symbol": SYMBOL[kind], "lines": [kind, kind], "source": kind}
-            if found != expected:
-                wrong.append((text, kind, found))
-            assert drawn["path_b"]["kind"] == "available", drawn
-        assert wrong == [], f"States drawn as another kind: {wrong}"
-        screen.assert_quiet()
-
-
-@pytest.mark.parametrize("code", CODES)
-def test_path_that_the_last_step_leaves_without_power_is_drawn_as_unavailable(
-    chromium: Browser, site: str, code: str
-) -> None:
-    """At its last step the scenario has one path left: source B alone feeds the whole load.
-
-    The box of path A, its two lines and the box of source A say so with their class, their
-    symbol and their text. Path B and its source stay available, and the load is fully served.
-    """
-    last = run_of_the_scenario(site).json()["timeline"][-1]
-    assert last["redundancy_state"] == "single_path", last
-    assert last["source_power_w"] == {"utility-b": 1_600_000}, last
-    words = sentences(site, code)
-    unavailable = {
-        "kind": "unavailable",
-        "symbol": SYMBOL["unavailable"],
-        "detail": words["path.state.unavailable"],
-    }
-    available = {
-        "kind": "available",
-        "symbol": SYMBOL["available"],
-        "detail": words["path.state.available"],
-    }
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang={code}")
-        page = screen.page
-        wait_for_language(page, code)
-        run_scenario(page)
-        drawn = page.evaluate(DRAWING)
-        assert drawn["step"] == drawn["steps"] - 1, drawn
-        assert drawn["path_a"] == unavailable, drawn
-        assert drawn["lines_a"] == ["unavailable", "unavailable"], drawn
-        assert drawn["source_a"] == unavailable, drawn
-        assert (drawn["path_b"]["kind"], drawn["path_b"]["symbol"]) == (
-            "available",
-            SYMBOL["available"],
-        ), drawn
-        assert drawn["lines_b"] == ["available", "available"], drawn
-        assert drawn["source_b"] == available, drawn
-        fully_served = f"{SYMBOL['available']} {words['topology.badge.available']}"
-        assert drawn["badge"] == fully_served, drawn
-        screen.assert_quiet()
-
-
-def test_both_paths_are_drawn_as_available_at_the_first_step(
-    chromium: Browser, site: str, english: dict[str, str]
-) -> None:
-    available = {
-        "kind": "available",
-        "symbol": SYMBOL["available"],
-        "detail": english["path.state.available"],
-    }
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang=en")
-        page = screen.page
-        run_scenario(page)
-        page.evaluate(MOVE_TIMELINE % 0)
-        drawn = page.evaluate(DRAWING)
-        assert drawn["step"] == 0, drawn
-        for path in ("path_a", "path_b"):
-            assert (drawn[path]["kind"], drawn[path]["symbol"]) == (
-                "available",
-                SYMBOL["available"],
-            ), drawn
-        assert drawn["source_a"] == available, drawn
-        assert drawn["source_b"] == available, drawn
-        assert drawn["lines_a"] + drawn["lines_b"] == ["available"] * 4, drawn
-        fully_served = f"{SYMBOL['available']} {english['topology.badge.available']}"
-        assert drawn["badge"] == fully_served, drawn
-        screen.assert_quiet()
-
-
-# The part of the identifier of a source that names path A or path B, between hyphens.
-PART_OF_A_PATH = re.compile(r"(^|-)[ab](-|$)")
-
-
-@pytest.mark.parametrize("scenario", ["REF-DC-N-001", "REF-DC-NP1-001"])
-def test_path_of_a_design_whose_source_belongs_to_neither_path_is_drawn_as_unknown(
-    chromium: Browser, site: str, english: dict[str, str], scenario: str
-) -> None:
-    """A design that is not 2N serves its whole load from a source of neither path.
-
-    The result says nothing of path A or of path B at that step. So the drawing does not say
-    that they are without power: the four boxes and the four lines are unknown, and the load is
-    fully served.
-    """
-    answer = run_of_the_scenario(site, scenario)
-    result = answer.json()
-    first = result["timeline"][0]
-    assert first["redundancy_state"] == "single_path", first
-    assert first["served_w"] == first["demand_w"] > 0, first
-    with_power = [name for name, watts in first["source_power_w"].items() if watts > 0]
-    assert with_power, first
-    assert not [name for name in with_power if PART_OF_A_PATH.search(name.lower())], first
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang=en")
-        page = screen.page
-        page.route(
-            "**/api/v1/reference-scenarios/*/runs",
-            lambda route: route.fulfill(
-                status=answer.status_code, content_type="application/json", body=json.dumps(result)
-            ),
-        )
-        run_scenario(page)
-        page.evaluate(MOVE_TIMELINE % 0)
-        drawn = page.evaluate(DRAWING)
-        assert drawn["step"] == 0, drawn
-        for box in ("source_a", "path_a", "source_b", "path_b"):
-            assert (drawn[box]["kind"], drawn[box]["symbol"]) == (
-                "unknown",
-                SYMBOL["unknown"],
-            ), drawn
-        assert drawn["lines_a"] + drawn["lines_b"] == ["unknown"] * 4, drawn
-        fully_served = f"{SYMBOL['available']} {english['topology.badge.available']}"
-        assert drawn["badge"] == fully_served, drawn
-        screen.assert_quiet()
-
-
-LOAD_AND_EVENTS = """
-({
-  description: document.querySelector('#topology-svg-description').textContent,
-  badge: document.querySelector('#topology-status').textContent,
-  events: [...document.querySelectorAll('#evidence-body .record-badge')].map(
-    (badge) => badge.className,
-  ),
-})
+CLASSES_OF_THE_RECORDS = """
+[...document.querySelectorAll('#evidence-body .record-badge')].map((badge) => badge.className)
 """
-
-
-def test_load_without_power_and_event_of_a_loss_are_not_shown_as_available(
-    chromium: Browser, site: str, english: dict[str, str]
-) -> None:
-    """The kind of a state also words the description of the drawing.
-
-    The page gets the result of the scenario with two steps that serve nothing, and with one
-    event, whose kind names a source that is unavailable. The contract does not know that kind,
-    so the event has the neutral class.
-    """
-    answer = run_of_the_scenario(site)
-    result = answer.json()
-    step = result["timeline"][0]
-    assert step["demand_w"] > 0, step
-    result["timeline"] = [{**step, "served_w": 0, "unserved_w": step["demand_w"]}] * 2
-    result["transitions"] = [{**result["transitions"][0], "event_kind": "source_unavailable"}]
-    result["alarms"] = []
-    sentence = re.escape(english["topology.svg.description"])
-    sentence = sentence.replace(r"\{load\}", rf"\W*{english['path.state.unavailable']}\W*")
-    description = re.compile(re.sub(r"\\\{[a-z]+\\\}", ".*", sentence))
-    with opened(chromium) as screen:
-        load(screen, f"{site}/?lang=en")
-        page = screen.page
-        page.route(
-            "**/api/v1/reference-scenarios/*/runs",
-            lambda route: route.fulfill(
-                status=answer.status_code, content_type="application/json", body=json.dumps(result)
-            ),
-        )
-        run_scenario(page)
-        shown = page.evaluate(LOAD_AND_EVENTS)
-        assert shown["badge"] == f"{SYMBOL['unavailable']} {english['topology.badge.unavailable']}"
-        found = (description.fullmatch(shown["description"]) is not None, shown["events"])
-        assert found == (True, ["record-badge record-transition"]), shown
-        screen.assert_quiet()
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1661,7 +1271,7 @@ def classes_in_the_table(
             ),
         )
         run_scenario(page)
-        shown = page.evaluate(LOAD_AND_EVENTS)["events"]
+        shown = page.evaluate(CLASSES_OF_THE_RECORDS)
         screen.assert_quiet()
     assert len(shown) == len(kinds) + len(alarms), shown
     return [name.removeprefix("record-badge record-") for name in shown]
@@ -2135,16 +1745,14 @@ def test_table_is_in_the_language_of_the_page(
         screen.assert_quiet()
 
 
-def test_table_says_two_states_and_a_demand_that_is_not_known(
-    chromium: Browser, site: str, english: dict[str, str]
-) -> None:
-    """What no reference scenario has: the page gets a result with two steps that were made up.
+def result_with_two_states(site: str) -> dict[str, Any]:
+    """What no reference scenario has: the result of a scenario with two steps that were made up.
 
     In the first one a component is failed and in maintenance at once, and the demands of both
     loads have changed in a shortage, so the step does not say them. In the second one a load has
     no demand, and the other one is failed.
     """
-    result = run_of_the_scenario(site).json()
+    result: dict[str, Any] = run_of_the_scenario(site).json()
     step, event = result["timeline"][0], result["transitions"][0]
     result["timeline"] = [
         {
@@ -2173,10 +1781,16 @@ def test_table_says_two_states_and_a_demand_that_is_not_known(
             (1_000, "component_failure", "it-load-2"),
         )
     ]
+    return result
+
+
+def test_table_says_two_states_and_a_demand_that_is_not_known(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
     with opened(chromium) as screen:
         load(screen, f"{site}/?lang=en")
         page = screen.page
-        answer_with(page, RUNS, result)
+        answer_with(page, RUNS, result_with_two_states(site))
         run_scenario(page)
         open_table(page)
         both = f"{english['code.failed']} \u00b7 {english['code.maintenance']}"
@@ -2307,6 +1921,9 @@ def test_table_is_opened_and_reached_with_the_keyboard_alone(chromium: Browser, 
         run_scenario(page)
         assert page.evaluate("document.activeElement.id") == "timeline-slider"
         assert_table_exists(page)
+        # The frame of the drawing comes first, because a reader scrolls it with the keyboard.
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.className") == "topology-frame"
         page.keyboard.press("Tab")
         assert page.evaluate(summary) is True
         assert page.evaluate(IS_OPEN) is False
@@ -2342,6 +1959,8 @@ def test_table_stays_open_or_closed_as_the_reader_left_it(chromium: Browser, sit
             assert page.evaluate(IS_OPEN) is is_open, "language"
             rows = {row["id"]: row["state"] for row in page.evaluate(COMPONENTS)}
             assert rows["ups-a"] == german["code.battery_backed"], rows
+            drawn = {box["id"]: box["lines"] for box in drawing_of(page)["boxes"]}
+            assert drawn["ups-a"][0] == [43, german["code.battery_backed"]], drawn
 
             run_scenario(page, OTHER_SCENARIO)
             assert page.evaluate(IS_OPEN) is is_open, "scenario"
@@ -2379,6 +1998,8 @@ def test_table_is_of_the_design_that_the_result_names(
         open_table(page)
         stand_at(page, OTHER_SCENARIO, 120, site)
         assert page.evaluate(COMPONENTS) == expected_rows(OTHER_SCENARIO, 120, english)
+        drawn = drawing_of(page)["boxes"]
+        assert drawn == expected_boxes(OTHER_SCENARIO, 120, english)
         screen.assert_quiet()
 
 
@@ -2387,9 +2008,10 @@ WITHOUT_A_DESIGN = ["no designs", "a list of designs", "other designs", "a made-
 
 
 @pytest.mark.parametrize("fault", WITHOUT_A_DESIGN)
-def test_result_without_its_design_has_no_table_and_keeps_its_numbers(
-    chromium: Browser, site: str, fault: str
+def test_result_without_its_design_is_not_drawn(
+    chromium: Browser, site: str, english: dict[str, str], fault: str
 ) -> None:
+    """A note stands in the place of the drawing. There is no table, and the numbers stay."""
     catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
     result = run_of_the_scenario(site).json()
     if fault == "no designs":
@@ -2408,16 +2030,23 @@ def test_result_without_its_design_has_no_table_and_keeps_its_numbers(
         load(screen, f"{site}/?lang=en")
         run_scenario(page)
         assert_table_exists(page)
-        assert page.is_hidden("#topology-details")
-        assert page.evaluate(COMPONENTS) == []
-        stand_at(page, SCENARIO, 390, site)
-        assert page.is_hidden("#topology-details")
+        for seconds in (0, 390):
+            stand_at(page, SCENARIO, seconds, site)
+            assert page.locator(f"{DIAGRAM} :is(g, rect, path, line, text)").count() == 0, (
+                "A result without its design is drawn."
+            )
+            assert page.is_hidden(FRAME)
+            assert page.locator("#topology-missing").inner_text() == english["topology.no_design"]
+            assert page.is_hidden("#topology-lines")
+            assert page.is_hidden("#topology-details")
+            assert page.evaluate(COMPONENTS) == []
         assert page.locator("#metric-served").inner_text() == "252.44 kWh"
         assert page.locator("#unserved-now").inner_text() == "1,600 kW"
-        assert len(page.evaluate(BOXES)) == 5
+        unserved = f"{SYMBOL['unavailable']} {english['topology.badge.unavailable']}"
+        assert page.locator("#topology-status").inner_text() == unserved
         assert page.is_visible("#evidence-body")
 
-        # With an answer that has the design, a new run has its table.
+        # With an answer that has the design, a new run has its drawing and its table.
         page.unroute(CATALOG)
         page.unroute(RUNS)
         page.click("#refresh-button")
@@ -2425,6 +2054,10 @@ def test_result_without_its_design_has_no_table_and_keeps_its_numbers(
         run_scenario(page)
         assert page.is_visible("#topology-details")
         assert len(page.evaluate(COMPONENTS)) == 16
+        assert page.is_visible(FRAME)
+        assert len(drawing_of(page)["boxes"]) == 16
+        assert page.locator("#topology-lines").inner_text() == english["topology.note.lines"]
+        assert page.is_hidden("#topology-missing")
         screen.assert_quiet()
 
 
@@ -2445,27 +2078,719 @@ def test_failed_refresh_of_the_catalog_leaves_the_table(
         assert_only_the_failed_request_is_reported(screen)
 
 
+# --------------------------------------------------------------------------------------------
+# The drawing of the design
+# --------------------------------------------------------------------------------------------
+
+
+FRAME = ".topology-frame"
+DIAGRAM = "#topology-diagram"
+SHARED_BUS = ROOT / "tests" / "fixtures" / "legacy" / "proof-shared-bus.snapshot.json"
+SHARED_BUS_RUN = ROOT / "tests" / "fixtures" / "legacy" / "proof-shared-bus.result.json"
+
+SYMBOL = {"available": "\u2713", "constrained": "!", "unavailable": "\u00d7", "idle": "\u25cb"}
+# The kind of a box by the state of its component. A component in service is available when it
+# carries power, and idle when it carries none.
+KIND_OF_A_STATE = {
+    "code.failed": "unavailable",
+    "code.maintenance": "unavailable",
+    "code.battery_backed": "constrained",
+    "code.ups_depleted": "constrained",
+    "code.generator_running": "available",
+    "topology.badge.available": "available",
+    "topology.badge.unavailable": "unavailable",
+}
+# The states that a box has in words. A component that is out of service shows no power.
+OUT_OF_SERVICE = {"code.failed", "code.maintenance"}
+WORDS_IN_A_BOX = OUT_OF_SERVICE | {
+    "code.battery_backed",
+    "code.ups_depleted",
+    "code.generator_running",
+}
+# How many lines carry power, how many are connected and carry none, and how many cannot carry
+# any, at each step of STATES.
+LINES = {
+    "REF-DC-2N-HEALTHY": {0: (14, 0, 6)},
+    "REF-DC-2N-001": {
+        0: (14, 0, 6),
+        62: (9, 4, 7),
+        120: (5, 7, 8),
+        135: (5, 7, 8),
+        390: (0, 12, 8),
+        420: (0, 13, 7),
+        422: (9, 4, 7),
+    },
+    "REF-DC-2N-GEN-SUCCESS": {0: (14, 0, 6), 62: (9, 4, 7), 120: (5, 7, 8), 135: (9, 4, 7)},
+    "REF-DC-NP1-001": {0: (8, 0, 2), 120: (7, 0, 3), 150: (8, 0, 2)},
+    "REF-DC-N-001": {0: (5, 0, 0), 120: (2, 2, 1), 299: (2, 2, 1), 300: (0, 4, 1), 420: (5, 0, 0)},
+}
+
+# The drawing as the page has it. The texts of a box under its name stand with the distance of
+# their base line from the top of the box. Nothing here depends on the fonts of the system.
+DRAWING = """
+() => {
+  const svg = document.querySelector('#topology-diagram');
+  const number = (element, name) => Number(element.getAttribute(name));
+  const kind = (element) =>
+    [...element.classList]
+      .filter((name) => name.startsWith('is-'))
+      .map((name) => name.slice(3))
+      .join(' ');
+  const plain = (element) => element.textContent.replace(/[\\u2068\\u2069]/g, '');
+  return {
+    size: ['viewBox', 'width', 'height'].map((name) => svg.getAttribute(name)),
+    order: [...svg.children].map((element) =>
+      element.matches('path') ? kind(element) : element.tagName,
+    ),
+    title: plain(svg.querySelector(':scope > title')),
+    description: plain(svg.querySelector(':scope > desc')),
+    boxes: [...svg.querySelectorAll('g')].map((group) => {
+      const frame = group.querySelector('rect');
+      const top = number(frame, 'y');
+      const [first, ...others] = group.querySelectorAll('text');
+      return {
+        id: group.dataset.id,
+        place: ['x', 'y', 'width', 'height'].map((name) => number(frame, name)),
+        kind: kind(frame),
+        symbol: first.querySelector('.topology-symbol').textContent,
+        name: [number(first, 'y') - top, plain(first.querySelector('.topology-label'))],
+        lines: others.map((text) => [number(text, 'y') - top, plain(text)]),
+        title: plain(group.querySelector('title')),
+      };
+    }),
+    lines: [...svg.querySelectorAll('path')].map((path) => ({
+      id: path.dataset.id,
+      d: path.getAttribute('d'),
+      kind: kind(path),
+      is_edge: path.classList.contains('topology-edge'),
+      title: plain(path.querySelector('title')),
+    })),
+  };
+}
+"""
+
+
+def assert_design_is_drawn(page: Page) -> None:
+    drawn = page.locator(f"{DIAGRAM} [data-id]").count()
+    assert drawn > 0, "The drawing has no component and no connection of a design."
+
+
+def drawing_of(page: Page) -> dict[str, Any]:
+    assert_design_is_drawn(page)
+    drawn: dict[str, Any] = page.evaluate(DRAWING)
+    return drawn
+
+
+def design_of(scenario: str) -> dict[str, Any]:
+    design: dict[str, Any] = json.loads(
+        (ROOT / CASES[scenario]["snapshot"]).read_text(encoding="utf-8")
+    )
+    return design
+
+
+def kind_of(state: str, power: str) -> str:
+    if state == "code.in_service":
+        return "idle" if power == "0 kW" else "available"
+    return KIND_OF_A_STATE[state]
+
+
+def expected_boxes(scenario: str, seconds: int, words: dict[str, str]) -> list[dict[str, Any]]:
+    """The boxes of a step: places from the recorded layout, and states from STATES."""
+    labels = {item["id"]: item["label"] for item in design_of(scenario)["components"]}
+    groups = STATES[scenario][seconds].items()
+    shown = {name: group for group, names in groups for name in names}
+    boxes = []
+    for box in LAYOUTS[CASES[scenario]["snapshot"]]["boxes"]:
+        name = box["id"]
+        state, power = shown[name]
+        kind = kind_of(state, power)
+        lines: list[list[Any]] = [[43, words[state]]] if state in WORDS_IN_A_BOX else []
+        if state not in OUT_OF_SERVICE:
+            lines.append([58 if lines else 47, power])
+        boxes.append(
+            {
+                "id": name,
+                "place": [box["x"], box["y"], 160, 66],
+                "kind": kind,
+                "symbol": SYMBOL[kind],
+                "name": [25, name],
+                "lines": lines,
+                "title": " \u00b7 ".join([name, labels[name], words[state], power]),
+            }
+        )
+    return boxes
+
+
+def expected_lines(scenario: str, seconds: int) -> list[dict[str, Any]]:
+    """The lines of a step in the order in which they are drawn: what carries power comes last."""
+    case = CASES[scenario]
+    step = next(entry for entry in case["steps"] if entry["start_ms"] == seconds * 1_000)
+    flows = step["connection_flow_w"]
+    lines = []
+    for line in LAYOUTS[case["snapshot"]]["lines"]:
+        watts = flows.get(line["id"])
+        kind = "open" if watts is None else "carrying" if watts > 0 else "ready"
+        lines.append({**line, "kind": kind, "is_edge": True, "title": line["id"]})
+    return sorted(lines, key=lambda line: ("open", "ready", "carrying").index(line["kind"]))
+
+
+@pytest.mark.parametrize("scenario", list(STATES))
+def test_each_reference_scenario_is_drawn_as_its_design(
+    chromium: Browser, site: str, english: dict[str, str], scenario: str
+) -> None:
+    """A box for each component and a line for each connection, with the state of each step."""
+    design = design_of(scenario)
+    layout = LAYOUTS[CASES[scenario]["snapshot"]]
+    size = [f"0 0 {layout['width']} {layout['height']}", str(layout["width"])]
+    steps = {entry["start_ms"]: entry for entry in CASES[scenario]["steps"]}
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_to_the_first_step(page, scenario)
+        for seconds in STATES[scenario]:
+            stand_at(page, scenario, seconds, site)
+            drawn = drawing_of(page)
+            where = (scenario, seconds)
+            assert {box["id"] for box in drawn["boxes"]} == {
+                item["id"] for item in design["components"]
+            }, where
+            assert {line["id"] for line in drawn["lines"]} == {
+                item["id"] for item in design["connections"]
+            }, where
+            assert drawn["size"] == [*size, str(layout["height"])], where
+            assert drawn["boxes"] == expected_boxes(scenario, seconds, english), where
+            assert drawn["lines"] == expected_lines(scenario, seconds), where
+            carrying, ready, without = LINES[scenario][seconds]
+            kinds = ["open"] * without + ["ready"] * ready + ["carrying"] * carrying
+            boxes = ["g"] * len(design["components"])
+            assert drawn["order"] == ["title", "desc", *kinds, *boxes], where
+            assert drawn["title"] == english["topology.svg.title"], where
+            step = steps[seconds * 1_000]
+            served = f"{(step['demand_w'] - step['unserved_w']) / 1_000:,g} kW"
+            sentence = english["topology.svg.description"].replace("{served}", served)
+            demanded = f"{step['demand_w'] / 1_000:,g} kW"
+            assert drawn["description"] == sentence.replace("{demanded}", demanded), where
+        screen.assert_quiet()
+
+
+def test_drawing_has_no_text_and_no_size_before_a_result(chromium: Browser, site: str) -> None:
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        diagram = screen.page.locator(DIAGRAM)
+        assert diagram.evaluate("(svg) => svg.childElementCount") == 0
+        assert diagram.get_attribute("viewBox") is None
+        assert diagram.get_attribute("role") == "img"
+        named_by = "topology-svg-title topology-svg-description"
+        assert diagram.get_attribute("aria-labelledby") == named_by
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("scenario", list(STATES))
+def test_table_says_what_the_drawing_says(chromium: Browser, site: str, scenario: str) -> None:
+    """The same components in the same order, with the same words and powers, and each line."""
+    connections = sorted(design_of(scenario)["connections"], key=lambda item: item["id"])
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_to_the_first_step(page, scenario)
+        none = sentences(site, "en")["topology.line.none"]
+        for seconds in STATES[scenario]:
+            stand_at(page, scenario, seconds, site)
+            drawn, rows = drawing_of(page), page.evaluate(COMPONENTS)
+            kinds = {line["id"]: line["kind"] for line in drawn["lines"]}
+            for box, row in zip(drawn["boxes"], rows, strict=True):
+                where = (scenario, seconds, box, row)
+                said = " \u00b7 ".join([row["id"], row["label"], row["state"], row["power"]])
+                assert box["title"] == said, where
+                for _, text in box["lines"]:
+                    assert text in (row["state"], row["power"]), where
+                entering = [item for item in connections if item["to_component"] == row["id"]]
+                fed_by = [] if row["fed_by"] == "\u2014" else row["fed_by"]
+                assert [name for name, _ in fed_by] == [
+                    item["from_component"] for item in entering
+                ], where
+                for item, (_, power) in zip(entering, fed_by, strict=True):
+                    kind = {none: "open", "0 kW": "ready"}.get(power, "carrying")
+                    assert kinds[item["id"]] == kind, where
+        screen.assert_quiet()
+
+
+def test_box_has_two_states_on_two_lines_and_says_a_demand_that_is_not_known(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    failed, maintenance = english["code.failed"], english["code.maintenance"]
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        answer_with(page, RUNS, result_with_two_states(site))
+        run_to_the_first_step(page)
+        unavailable, unknown = SYMBOL["unavailable"], "\u2014"
+        both = ("unavailable", unavailable, [[43, failed], [58, maintenance]])
+        expected = [
+            {
+                "utility-a": both,
+                "it-load-1": ("unknown", unknown, [[47, "300.5 kW"]]),
+                "it-load-2": ("unknown", unknown, [[47, "0 kW"]]),
+            },
+            {
+                "utility-a": both,
+                "it-load-1": ("idle", SYMBOL["idle"], [[47, "0 / 0 kW"]]),
+                "it-load-2": ("unavailable", unavailable, [[43, failed]]),
+            },
+        ]
+        for index, wanted in enumerate(expected):
+            page.evaluate(STAND_AT, index)
+            boxes = {box["id"]: box for box in drawing_of(page)["boxes"]}
+            shown = {
+                name: (boxes[name]["kind"], boxes[name]["symbol"], boxes[name]["lines"])
+                for name in wanted
+            }
+            assert shown == wanted, index
+            words = f" \u00b7 {failed} \u00b7 {maintenance} \u00b7 0 kW"
+            assert boxes["utility-a"]["title"].endswith(words), boxes["utility-a"]
+        screen.assert_quiet()
+
+
+def test_load_without_power_and_event_of_a_loss_are_not_shown_as_available(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """The page gets the result of the scenario with a step that serves nothing.
+
+    Its one event names a source that is unavailable. The contract does not know that kind, so
+    the event has the neutral class.
+    """
+    result = run_of_the_scenario(site).json()
+    step = result["timeline"][0]
+    assert step["demand_w"] == 1_600_000, step
+    nothing = {
+        "served_w": 0,
+        "unserved_w": step["demand_w"],
+        "load_service_w": dict.fromkeys(LOADS, 0),
+    }
+    result["timeline"] = [{**step, **nothing}]
+    result["transitions"] = [{**result["transitions"][0], "event_kind": "source_unavailable"}]
+    result["alarms"] = []
+    unserved = english["topology.badge.unavailable"]
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        answer_with(page, RUNS, result)
+        run_to_the_first_step(page)
+        badge = page.locator("#topology-status").inner_text()
+        assert badge == f"{SYMBOL['unavailable']} {unserved}"
+        assert page.evaluate(CLASSES_OF_THE_RECORDS) == ["record-badge record-transition"]
+        drawn = drawing_of(page)
+        loads = [box for box in drawn["boxes"] if box["id"] in LOADS]
+        assert len(loads) == 2, loads
+        for box in loads:
+            assert (box["kind"], box["symbol"]) == ("unavailable", SYMBOL["unavailable"]), box
+            assert box["lines"] == [[47, "0 / 800 kW"]], box
+            assert box["title"].endswith(f" \u00b7 {unserved} \u00b7 0 / 800 kW"), box
+        assert "0 kW of 1,600 kW" in drawn["description"], drawn["description"]
+        screen.assert_quiet()
+
+
+def answer_with_the_shared_bus(page: Page, site: str, name: str = "bus-hall") -> dict[str, Any]:
+    """Give the page a design that no reference scenario has, and a run of it.
+
+    Two paths meet at one bus, which feeds both loads. The bus can have another ID.
+    """
+    design_text = SHARED_BUS.read_text(encoding="utf-8").replace("bus-hall", name)
+    run_text = SHARED_BUS_RUN.read_text(encoding="utf-8").replace("bus-hall", name)
+    design, result = json.loads(design_text), json.loads(run_text)
+    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()
+    catalog["designs"] = {result["snapshot_hash"]: design}
+    answer_with(page, CATALOG, catalog)
+    answer_with(page, RUNS, result)
+    return {"design": design, "result": result}
+
+
+def test_another_design_is_drawn(
+    chromium: Browser, site: str, english: dict[str, str], tmp_path: Path
+) -> None:
+    """The bus that both paths share has one box, and a line from each path enters it."""
+    with opened(chromium) as screen:
+        page = screen.page
+        design = answer_with_the_shared_bus(page, site)["design"]
+        load(screen, f"{site}/?lang=en")
+        run_to_the_first_step(page)
+        drawn = drawing_of(page)
+        boxes = {box["id"]: box for box in drawn["boxes"]}
+        lines = {line["id"]: line for line in drawn["lines"]}
+        assert sorted(boxes) == sorted(item["id"] for item in design["components"])
+        assert sorted(lines) == sorted(item["id"] for item in design["connections"])
+
+        served = english["topology.badge.available"]
+        label = "Synthetic shared hall bus"
+        assert boxes["bus-hall"]["title"] == (
+            f"bus-hall \u00b7 {label} \u00b7 {english['code.in_service']} \u00b7 1,000 kW"
+        )
+        assert boxes["it-hall"]["title"].endswith(f" \u00b7 {served} \u00b7 800 / 800 kW")
+        kinds = {name: box["kind"] for name, box in boxes.items()}
+        idle = {"utility-b", "board-b", "ups-b", "pdu-b"}
+        assert kinds == {name: "idle" if name in idle else "available" for name in boxes}
+        ready = {
+            "utility-b-to-board-b",
+            "board-b-to-ups-b",
+            "ups-b-to-pdu-b",
+            "pdu-b-to-bus-hall",
+        }
+        assert {name: line["kind"] for name, line in lines.items()} == {
+            name: "ready" if name in ready else "carrying" for name in lines
+        }
+
+        # Each line starts under the box that feeds, and ends on top of the one that is fed.
+        for item in design["connections"]:
+            numbers = re.findall(r"[0-9]+", lines[item["id"]]["d"])
+            turns = re.findall(r"H([0-9]+)", lines[item["id"]]["d"])
+            start, end = int(numbers[0]), int(turns[-1] if turns else numbers[0])
+            x, y, width, height = boxes[item["from_component"]]["place"]
+            assert int(numbers[1]) == y + height and x < start < x + width, item
+            x, y, width, _ = boxes[item["to_component"]]["place"]
+            assert int(numbers[-1]) == y and x < end < x + width, item
+
+        take_picture(page, FRAME, "drawing-proof-shared-bus.png", tmp_path)
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("bus-of-the-shared-hall", "bus-of-the-shared-hall"),
+        ("bus-of-the-shared-halls", "bus-of-the-s\u2026red-halls"),
+        ("switchgear-of-the-hall-that-both-paths-share", "switchgear-o\u2026ths-share"),
+    ],
+    ids=["22", "23", "44"],
+)
+def test_long_id_is_shortened_in_its_box_and_whole_in_its_title(
+    chromium: Browser, site: str, name: str, shown: str
+) -> None:
+    with opened(chromium) as screen:
+        page = screen.page
+        answer_with_the_shared_bus(page, site, name)
+        load(screen, f"{site}/?lang=en")
+        run_to_the_first_step(page)
+        box = next(box for box in drawing_of(page)["boxes"] if box["id"] == name)
+        assert box["name"] == [25, shown]
+        assert box["title"].startswith(f"{name} \u00b7 ")
+        assert_texts_are_inside_their_boxes(page, name)
+        screen.assert_quiet()
+
+
+# The edges of each box on the screen, of each of its texts, and of the symbol and the ID.
+TEXTS_OF_THE_BOXES = """
+() => [...document.querySelectorAll('#topology-diagram g')].map((group) => {
+  const edges = (element) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  };
+  return {
+    id: group.dataset.id,
+    box: edges(group.querySelector('rect')),
+    symbol: edges(group.querySelector('.topology-symbol')),
+    name: edges(group.querySelector('.topology-label')),
+    texts: [...group.querySelectorAll('text')].map((text) => ({
+      text: text.textContent,
+      ...edges(text),
+    })),
+  };
+})
+"""
+
+
+def assert_texts_are_inside_their_boxes(page: Page, view: str) -> None:
+    for found in page.evaluate(TEXTS_OF_THE_BOXES):
+        where = f"{view}: {found}"
+        box, symbol, name = found["box"], found["symbol"], found["name"]
+        assert symbol["right"] > symbol["left"] and name["right"] > name["left"], where
+        assert symbol["right"] + 4 <= name["left"], where
+        for text in [symbol, name, *found["texts"]]:
+            assert text["left"] >= box["left"] - 0.5, where
+            assert text["right"] <= box["right"] + 0.5, where
+            assert text["top"] >= box["top"] - 0.5, where
+            assert text["bottom"] <= box["bottom"] + 0.5, where
+
+
 @pytest.mark.parametrize("code", CODES)
-def test_picture_of_the_open_table_is_taken_for_a_person_to_look_at(
+def test_lines_of_a_box_stay_inside_it(chromium: Browser, site: str, code: str) -> None:
+    """The symbol, the ID, the state words and the power, at steps with every state word."""
+    words = sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        for scenario, seconds in STEPS_IN_EACH_LANGUAGE:
+            run_to_the_first_step(page, scenario)
+            stand_at(page, scenario, seconds, site)
+            expected = {
+                box["id"]: [text for base, text in box["lines"] if base == 43]
+                for box in expected_boxes(scenario, seconds, words)
+            }
+            shown = {
+                box["id"]: [text for base, text in box["lines"] if base == 43]
+                for box in drawing_of(page)["boxes"]
+            }
+            assert shown == expected, (code, scenario, seconds)
+            assert_texts_are_inside_their_boxes(page, f"{code}, {scenario}, {seconds}")
+        answer_with(page, RUNS, result_with_two_states(site))
+        run_to_the_first_step(page)
+        both = next(box for box in drawing_of(page)["boxes"] if box["id"] == "utility-a")
+        assert both["lines"] == [[43, words["code.failed"]], [58, words["code.maintenance"]]]
+        assert_texts_are_inside_their_boxes(page, f"{code}, two states")
+        screen.assert_quiet()
+
+
+# Where the browser draws the first Arabic letter and the last Latin letter of each state word.
+WORDS_OF_THE_BOXES = """
+() => [...document.querySelectorAll('#topology-diagram .topology-state')].map((line) => {
+  const text = line.textContent;
+  const edges = (index) => {
+    if (index < 0) {
+      return null;
+    }
+    const box = line.getExtentOfChar(index);
+    return { left: box.x, right: box.x + box.width };
+  };
+  return {
+    text,
+    word: edges(text.search(/[\\u0600-\\u06FF]/)),
+    letter: edges(text.search(/[A-Za-z][^A-Za-z]*$/)),
+  };
+})
+"""
+
+
+def test_drawing_in_arabic_keeps_left_to_right_and_a_state_word_its_own_order(
+    chromium: Browser, site: str
+) -> None:
+    """The state of an empty UPS is an Arabic sentence that ends with the letters UPS.
+
+    Without an isolation of the words, the drawing would put those letters at the right, where
+    the sentence begins.
+    """
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=ar")
+        page = screen.page
+        wait_for_language(page, "ar")
+        run_scenario(page)
+        stand_at(page, SCENARIO, 390, site)
+        places = {box["id"]: box["place"][:2] for box in drawing_of(page)["boxes"]}
+        recorded = LAYOUTS[CASES[SCENARIO]["snapshot"]]["boxes"]
+        assert places == {box["id"]: [box["x"], box["y"]] for box in recorded}
+        assert page.evaluate(STYLE, FRAME)["direction"] == "ltr"
+        boxes = {found["id"]: found["box"] for found in page.evaluate(TEXTS_OF_THE_BOXES)}
+        assert boxes["ups-a"]["right"] < boxes["ups-b"]["left"], boxes
+        words = [
+            found
+            for found in page.evaluate(WORDS_OF_THE_BOXES)
+            if found["word"] and found["letter"]
+        ]
+        assert words, "No state word of the drawing has Arabic and Latin letters."
+        for found in words:
+            # In a text that reads from right to left, what comes later stands to the left.
+            assert found["letter"]["right"] <= found["word"]["left"] + 0.5, found
+        screen.assert_quiet()
+
+
+FRAME_OF_THE_DRAWING = """
+() => {
+  const frame = document.querySelector('.topology-frame');
+  const diagram = document.querySelector('#topology-diagram').getBoundingClientRect();
+  return {
+    scroll: frame.scrollWidth,
+    client: frame.clientWidth,
+    left: frame.scrollLeft,
+    drawing: [diagram.width, diagram.height],
+    page: [window.scrollX, document.documentElement.scrollLeft],
+    styles: document.querySelectorAll('.topology-frame [style]').length,
+  };
+}
+"""
+
+
+@pytest.mark.parametrize("code", ["en", "ar"])
+def test_drawing_scrolls_in_its_frame_and_not_the_page(
+    chromium: Browser, site: str, code: str
+) -> None:
+    """At 375 pixels the drawing has its own size, and the keyboard reaches all of it."""
+    layout = LAYOUTS[CASES[SCENARIO]["snapshot"]]
+    with opened(chromium, viewport=NARROW) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        assert_design_is_drawn(page)
+        assert_no_overflow(page, "drawing")
+        found = page.evaluate(FRAME_OF_THE_DRAWING)
+        assert found["drawing"] == [layout["width"], layout["height"]], found
+        assert found["scroll"] >= layout["width"] > found["client"], found
+        assert (found["left"], found["styles"]) == (0, 0), found
+        frame = page.locator(FRAME)
+        named = {name: frame.get_attribute(name) for name in ("role", "aria-label", "dir")}
+        title = sentences(site, code)["topology.svg.title"]
+        assert named == {"role": "group", "aria-label": title, "dir": "ltr"}
+
+        assert page.evaluate("document.activeElement.id") == "timeline-slider"
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.activeElement.className") == "topology-frame"
+        for _ in range(40):
+            page.keyboard.press("ArrowRight")
+        at_the_end = "frame.scrollLeft + frame.clientWidth >= frame.scrollWidth - 1"
+        wait_for(page, f"((frame) => {at_the_end})(document.activeElement)")
+        found = page.evaluate(FRAME_OF_THE_DRAWING)
+        assert found["page"] == [0, 0], found
+        assert_no_overflow(page, "scrolled drawing")
+        screen.assert_quiet()
+
+
+PANELS = """
+() => {
+  const columns = (selector) =>
+    getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(' ').length;
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  const frame = document.querySelector('.topology-frame');
+  const [drawing, chart] = [box('.topology-panel'), box('.chart-panel')];
+  return {
+    panels: columns('.two-column-layout'),
+    numbers: columns('.kpi-grid'),
+    tops: drawing.top === chart.top,
+    shorter: chart.height < drawing.height,
+    fits: frame.scrollWidth <= frame.clientWidth,
+  };
+}
+"""
+
+
+def test_panels_stand_side_by_side_where_the_drawing_has_room(chromium: Browser, site: str) -> None:
+    """Below 1260 pixels they are one column. The tiles of the numbers keep their own width.
+
+    The panel beside the drawing is as high as what it holds, also with the table open.
+    """
+    with opened(chromium, viewport=WIDE) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        assert_design_is_drawn(page)
+        for is_open in (False, True):
+            if is_open:
+                open_table(page)
+            for width in (1280, 1260):
+                page.set_viewport_size({"width": width, "height": 900})
+                assert page.evaluate(PANELS) == {
+                    "panels": 2,
+                    "numbers": 5,
+                    "tops": True,
+                    "shorter": True,
+                    "fits": True,
+                }, width
+            for width, numbers in ((1259, 5), (1081, 5), (1080, 3)):
+                page.set_viewport_size({"width": width, "height": 900})
+                found = page.evaluate(PANELS)
+                assert (found["panels"], found["numbers"]) == (1, numbers), width
+        screen.assert_quiet()
+
+
+# How each kind of line is drawn. All three are on the page at the step that the test takes.
+LINES_BY_KIND = """
+() => Object.fromEntries(['carrying', 'ready', 'open'].map((kind) => {
+  const style = getComputedStyle(document.querySelector(`.topology-edge.is-${kind}`));
+  return [kind, {
+    width: style.strokeWidth,
+    dash: style.strokeDasharray,
+    filled: style.fill !== 'none',
+    drawn: style.stroke !== 'none',
+  }];
+}))
+"""
+
+
+@pytest.mark.parametrize("colors", ["none", "active"])
+def test_lines_differ_in_thickness_and_dash_also_in_forced_colors(
+    chromium: Browser, site: str, colors: Any, tmp_path: Path
+) -> None:
+    with opened(chromium) as screen:
+        page = screen.page
+        page.emulate_media(forced_colors=colors, reduced_motion="reduce")
+        load(screen, f"{site}/?lang=en")
+        run_scenario(page)
+        stand_at(page, SCENARIO, 62, site)
+        assert_design_is_drawn(page)
+        if colors == "active":
+            take_picture(page, FRAME, "drawing-forced-colors.png", tmp_path)
+        line = {"filled": False, "drawn": True}
+        assert page.evaluate(LINES_BY_KIND) == {
+            "carrying": {"width": "5px", "dash": "none", **line},
+            "ready": {"width": "2px", "dash": "none", **line},
+            "open": {"width": "2px", "dash": "5px, 4px", **line},
+        }
+        screen.assert_quiet()
+
+
+def test_printed_drawing_is_whole(chromium: Browser, site: str) -> None:
+    """A frame cannot be scrolled on paper, so the drawing is made as narrow as its frame there."""
+    with opened(chromium, viewport={"width": 600, "height": 900}) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        assert_design_is_drawn(page)
+        found = page.evaluate(FRAME_OF_THE_DRAWING)
+        assert found["scroll"] > found["client"], found
+        page.emulate_media(media="print")
+        found = page.evaluate(FRAME_OF_THE_DRAWING)
+        assert found["scroll"] == found["client"], found
+        assert found["drawing"][0] <= found["client"], found
+        screen.assert_quiet()
+
+
+# --------------------------------------------------------------------------------------------
+# Pictures of the drawing and of the table, for a person to look at
+# --------------------------------------------------------------------------------------------
+
+
+def take_picture(page: Page, selector: str, name: str, folder: Path) -> None:
+    """A picture of one element, in the folder that CI keeps.
+
+    A picture of an element that is higher than the window draws the hidden skip link over it. So
+    this is a part of the picture of the full page.
+    """
+    target = (Path(SCREENSHOTS) if SCREENSHOTS else folder) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    ready_for_a_picture(page)
+    clip = page.locator(selector).bounding_box()
+    assert clip is not None
+    page.screenshot(path=str(target), full_page=True, clip=clip)
+    assert target.stat().st_size > 10_000, name
+
+
+@pytest.mark.parametrize("scenario", list(STATES))
+def test_picture_of_each_reference_scenario_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, scenario: str, tmp_path: Path
+) -> None:
+    with opened(chromium, viewport=WIDE) as screen:
+        screen.page.emulate_media(reduced_motion="reduce")
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_to_the_first_step(page, scenario)
+        stand_at(page, scenario, 120 if 120 in STATES[scenario] else 0, site)
+        assert_design_is_drawn(page)
+        take_picture(page, ".topology-panel", f"drawing-{scenario}.png", tmp_path)
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_picture_of_the_drawing_and_of_the_open_table_is_taken_for_a_person_to_look_at(
     chromium: Browser, site: str, code: str, tmp_path: Path
 ) -> None:
-    """The panel of the drawing with the table open, at a step with five of the state words."""
-    folder = Path(SCREENSHOTS) if SCREENSHOTS else tmp_path
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"table-{code}-1280.png"
+    """The panel of the drawing without and with its table, at a step with five state words."""
     with opened(chromium, viewport=WIDE) as screen:
         screen.page.emulate_media(reduced_motion="reduce")
         load(screen, f"{site}/?lang={code}")
         page = screen.page
         wait_for_language(page, code)
         run_scenario(page)
-        open_table(page)
         stand_at(page, SCENARIO, 390, site)
-        ready_for_a_picture(page)
-        # A picture of an element that is higher than the window draws the hidden skip link over
-        # it. So this is a part of the picture of the full page.
-        panel = page.locator(".topology-panel").bounding_box()
-        assert panel is not None
-        page.screenshot(path=str(target), full_page=True, clip=panel)
-        assert target.stat().st_size > 10_000
+        assert_design_is_drawn(page)
+        take_picture(page, ".topology-panel", f"drawing-{code}-1280.png", tmp_path)
+        open_table(page)
+        take_picture(page, ".topology-panel", f"table-{code}-1280.png", tmp_path)
         screen.assert_quiet()

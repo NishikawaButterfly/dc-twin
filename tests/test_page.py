@@ -49,7 +49,6 @@ BY_CODE = (
     "scenario.",
     "code.",
     "catalog.redundancy.",
-    "path.state.",
     "topology.badge.",
     "comparison.milestone.",
     "evidence.category.",
