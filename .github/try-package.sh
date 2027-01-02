@@ -70,6 +70,10 @@ echo
 get http://127.0.0.1:8000/api/v1/openapi.json \
   | "${bin}/python" -c "import json, sys; assert json.load(sys.stdin)['info']['version'] == sys.argv[1]" "${version}"
 get http://127.0.0.1:8000/ | grep --fixed-strings '<title>'
+# A monitor, a link checker or a proxy can ask with HEAD.
+for path in / /health/live; do
+  get --head "http://127.0.0.1:8000${path}"
+done
 # The server offers the modules of the page and each of its eleven language files as the
 # checkout has them, from the copies in the package. The languages are named here, so that a
 # file that is missing in the checkout fails as one that is missing in the package does.

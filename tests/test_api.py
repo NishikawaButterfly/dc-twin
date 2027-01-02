@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import importlib.util
 import json
 import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
 
 from dc_twin.canonical import loads_strict, sha256_json
 from tests.test_replay import written_with
@@ -11,6 +16,7 @@ HAS_API = importlib.util.find_spec("fastapi") is not None
 
 if HAS_API:
     from fastapi.testclient import TestClient
+    from starlette.routing import Mount, Route
 
     from dc_twin.api import app
     from dc_twin.storage import MemoryRunStore
@@ -231,8 +237,11 @@ class ApiTests(unittest.TestCase):
         for method, path, status, allow in (
             ("GET", f"{run}/replay", 405, "POST"),
             ("GET", "/api/v1/reference-scenarios/REF-DC-2N-001/runs", 405, "POST"),
-            ("DELETE", run, 405, "GET"),
-            ("POST", "/health/live", 405, "GET"),
+            ("DELETE", run, 405, "GET, HEAD"),
+            ("PUT", f"{run}/telemetry.csv", 405, "GET, HEAD"),
+            ("POST", "/health/live", 405, "GET, HEAD"),
+            ("POST", "/", 405, "GET, HEAD"),
+            ("POST", "/api/docs", 405, "GET, HEAD"),
             ("POST", "/app.js", 405, "GET, HEAD"),
             ("GET", "/api/v1/nothing", 404, None),
             ("POST", "/api/v1/nothing", 404, None),
@@ -248,6 +257,8 @@ class ApiTests(unittest.TestCase):
                 body = response.json()
                 code = {404: "api.route_not_found", 405: "api.method_not_allowed"}[status]
                 self.assertEqual((body["status"], body["error_code"]), (status, code))
+                if status == 405:
+                    self.assertEqual(body["detail"], f"This path takes {allow} and not {method}.")
                 self.assertEqual(body["instance"], path)
                 self.assertEqual(body["request_id"], response.headers["x-request-id"])
 
@@ -279,6 +290,178 @@ class ApiTests(unittest.TestCase):
         styles = self.client.get("/styles.css")
         self.assertEqual(styles.status_code, 200)
         self.assertIn("text/css", styles.headers["content-type"])
+
+
+class StoreIsDownError(Exception):
+    """What a store raises that no handler of the API knows."""
+
+
+def sent_by_the_application(
+    method: str, path: str, *, server_sends_files: bool = False
+) -> tuple[int, bytes]:
+    """Ask the application without a server, and return the status and the body that it sends.
+
+    The test client and the HTTP server drop the body of an answer to HEAD by themselves, so only
+    the messages of the application show whether it sends one. A server that sends files by itself
+    takes the path of a file as the body.
+    """
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"testserver")],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+        "extensions": {"http.response.pathsend": {}} if server_sends_files else {},
+    }
+    requests = [{"type": "http.request", "body": b"", "more_body": False}]
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        if not requests:
+            await asyncio.Event().wait()
+        return requests.pop()
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    # The application answers 500 to an error that it does not know, and then raises it again.
+    with contextlib.suppress(StoreIsDownError):
+        asyncio.run(app(scope, receive, send))
+    # One message ends the answer, and it is the last one.
+    ends = [
+        message["type"] == "http.response.pathsend" or not message.get("more_body", False)
+        for message in sent[1:]
+    ]
+    assert ends == [False] * (len(ends) - 1) + [True], [message["type"] for message in sent]
+    body = b"".join(
+        Path(message["path"]).read_bytes()
+        if message["type"] == "http.response.pathsend"
+        else message.get("body", b"")
+        for message in sent[1:]
+    )
+    return sent[0]["status"], body
+
+
+@unittest.skipUnless(HAS_API, "FastAPI test dependencies are not installed")
+class HeadTests(unittest.TestCase):
+    """A HEAD request gets the status and the header fields of the GET, and no body."""
+
+    def setUp(self) -> None:
+        self.client = self.enterContext(TestClient(app, raise_server_exceptions=False))
+
+    def paths_that_take_get(self) -> dict[str, str]:
+        """Return the path of each route that takes GET, with the one of a stored run filled in."""
+        run = self.client.post("/api/v1/reference-scenarios/REF-DC-2N-001/runs").json()
+        # A route that is neither would be left out below without a word.
+        self.assertEqual([r for r in app.routes if not isinstance(r, Route | Mount)], [])
+        routes = [r for r in app.routes if isinstance(r, Route) and "GET" in (r.methods or ())]
+        self.assertIn("/", [route.path for route in routes])
+        # A new parameter needs a value here, and stops the tests until it has one.
+        return {r.path: r.path_format.format(run_id=run["run_id"]) for r in routes}
+
+    def assert_head_is_answered_as_get(self, path: str, status: int) -> None:
+        asked = {"X-Request-ID": "the-same-for-both"}
+        get = self.client.get(path, headers=asked)
+        head = self.client.head(path, headers=asked)
+        self.assertEqual(get.status_code, status)
+        self.assertEqual(head.status_code, status)
+        self.assertEqual(head.headers.multi_items(), get.headers.multi_items())
+        self.assertEqual(head.content, b"")
+        self.assertNotEqual(get.content, b"")
+        if "content-length" in get.headers:
+            self.assertEqual(int(head.headers["content-length"]), len(get.content))
+
+    def test_every_route_that_takes_get_answers_head_the_same(self) -> None:
+        for route, path in self.paths_that_take_get().items():
+            with self.subTest(route=route):
+                self.assert_head_is_answered_as_get(path, 200)
+
+    def test_an_error_answers_head_as_it_answers_get(self) -> None:
+        for path in (
+            "/api/v1/runs/run-0000000000000000",
+            "/api/v1/runs/run-0000000000000000/telemetry.csv",
+            "/api/v1/runs/not-a-run",
+            "/api/v1/runs/not-a-run/telemetry.csv",
+            "/api/v1/nothing",
+        ):
+            with self.subTest(path=path):
+                self.assert_head_is_answered_as_get(path, 404)
+
+    def test_a_store_that_is_down_answers_head_as_it_answers_get(self) -> None:
+        for outcome, status in (
+            ({"return_value": False}, 503),
+            ({"side_effect": StoreIsDownError}, 500),
+        ):
+            with (
+                self.subTest(status=status),
+                mock.patch.object(app.state.store, "ready", **outcome),
+            ):
+                self.assert_head_is_answered_as_get("/health/ready", status)
+
+    def test_the_application_sends_no_body_to_head(self) -> None:
+        paths = [
+            *self.paths_that_take_get().values(),
+            "/api/v1/runs/run-0000000000000000",
+            "/api/v1/runs/run-0000000000000000/replay",
+            "/api/v1/nothing",
+            "/app.js",
+            "/nothing.html",
+        ]
+        # The path that asks the store whether it is ready answers 500 here.
+        with mock.patch.object(app.state.store, "ready", side_effect=StoreIsDownError):
+            get = {path: sent_by_the_application("GET", path) for path in paths}
+            head = {path: sent_by_the_application("HEAD", path) for path in paths}
+
+        self.assertEqual(get["/health/ready"][0], 500)
+        self.assertEqual(
+            {path: status for path, (status, _) in head.items()},
+            {path: status for path, (status, _) in get.items()},
+        )
+        self.assertEqual([path for path, (_, body) in get.items() if not body], [])
+        self.assertEqual([path for path, (_, body) in head.items() if body], [])
+
+    def test_no_file_is_sent_to_head_where_the_server_sends_files(self) -> None:
+        for path in ("/", "/index.html", "/app.js", "/locales/es.json"):
+            with self.subTest(path=path):
+                get = sent_by_the_application("GET", path, server_sends_files=True)
+                head = sent_by_the_application("HEAD", path, server_sends_files=True)
+
+                self.assertEqual(get, (200, self.client.get(path).content))
+                self.assertEqual(head, (200, b""))
+
+    def test_the_files_of_the_page_answer_head_as_they_answer_get(self) -> None:
+        for path, status in (
+            ("/index.html", 200),
+            ("/app.js", 200),
+            ("/styles.css", 200),
+            ("/locales/es.json", 200),
+            ("/nothing.html", 404),
+        ):
+            with self.subTest(path=path):
+                self.assert_head_is_answered_as_get(path, status)
+
+    def test_head_is_refused_where_get_is_not_taken(self) -> None:
+        run = "/api/v1/runs/run-0000000000000000"
+        for path, status, allow in (
+            (f"{run}/replay", 405, "POST"),
+            ("/api/v1/reference-scenarios/REF-DC-2N-001/runs", 405, "POST"),
+            ("/api/v1/nothing", 404, None),
+            ("/nothing.html", 404, None),
+        ):
+            with self.subTest(path=path):
+                response = self.client.head(path)
+
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.headers.get("allow"), allow)
+                self.assertEqual(response.headers["content-type"], "application/problem+json")
+                self.assertEqual(response.content, b"")
 
 
 if __name__ == "__main__":
