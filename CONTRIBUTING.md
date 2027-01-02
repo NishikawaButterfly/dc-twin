@@ -123,6 +123,7 @@ The engine version says what can differ between results for the same inputs. [AD
 1. When the content of a run moved, set the next `-dev.N` of a MAJOR version in `src/dc_twin/version.py`, such as `2.0.0-dev.2` after `2.0.0-dev.1`, or `3.0.0-dev.1` after `2.4.0`. When a run that stopped now gives a result and no content moved, a MINOR version is enough. When only inputs moved, leave the version.
 2. Run `python scripts/update_golden.py`. It writes nothing when the version does not allow what moved.
 3. Name the runs whose content moved, and the reason, under "Changed results" in `CHANGELOG.md`.
+4. Run `python scripts/update_topology_cases.py` and the Node tests, as [described above](#the-state-of-a-component-in-the-page): the page repeats a small part of the rules of the engine.
 
 Change inputs and the engine in separate commits: when the inputs of a run move, the script cannot tell what the engine changed. When a change of the engine moves no pinned run, add a scenario that it moves.
 
