@@ -16,6 +16,7 @@ The tests are marked ``browser`` and left out of the default run: they need the 
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -34,7 +35,9 @@ import httpx
 import pytest
 import uvicorn
 
+from dc_twin import engine
 from dc_twin.api import app
+from dc_twin.models import EventKind
 
 # Set by the CI job that exists to run this module. Without it, a missing browser skips the
 # module. With it, the import fails, because that job must not pass without running anything.
@@ -1508,10 +1511,11 @@ LOAD_AND_EVENTS = """
 def test_load_without_power_and_event_of_a_loss_are_not_shown_as_available(
     chromium: Browser, site: str, english: dict[str, str]
 ) -> None:
-    """The kind of a state also words the description of the drawing and colours an event.
+    """The kind of a state also words the description of the drawing.
 
     The page gets the result of the scenario with two steps that serve nothing, and with one
-    event, whose kind names a source that is unavailable.
+    event, whose kind names a source that is unavailable. The contract does not know that kind,
+    so the event has the neutral class.
     """
     answer = run_of_the_scenario(site)
     result = answer.json()
@@ -1536,5 +1540,146 @@ def test_load_without_power_and_event_of_a_loss_are_not_shown_as_available(
         shown = page.evaluate(LOAD_AND_EVENTS)
         assert shown["badge"] == f"{SYMBOL['unavailable']} {english['topology.badge.unavailable']}"
         found = (description.fullmatch(shown["description"]) is not None, shown["events"])
-        assert found == (True, ["record-badge record-critical"]), shown
+        assert found == (True, ["record-badge record-transition"]), shown
         screen.assert_quiet()
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTRACT = ROOT / "contracts" / "result" / "v1" / "schema.json"
+
+# The class that the table of events and alarms gives each kind of event and each alarm. The
+# tests take the kinds and the alarms from the engine and from the contract, so one that is
+# missing here fails them.
+CLASS_OF_AN_EVENT = {
+    "system_initialization": "transition",
+    "component_failure": "transition",
+    "component_restore": "cleared",
+    "maintenance_start": "critical",
+    "maintenance_end": "cleared",
+    "generator_running": "transition",
+    "generator_start_failure": "transition",
+    "atomic_transfer": "warning",
+    "load_step": "transition",
+    "ups_low_energy": "transition",
+    "ups_depleted": "transition",
+}
+CLASS_OF_AN_ALARM = {
+    "component_failed": "critical",
+    "generator_start_failed": "critical",
+    "maintenance_active": "info",
+    "load_unserved": "critical",
+    "ups_low_energy": "warning",
+    "ups_energy_depleted": "critical",
+}
+# Kinds and severities that the contract does not have. Most hold a word, or a part of a word,
+# that says something of a state.
+UNKNOWN_VALUES = [
+    "supply_restored",
+    "alarm_cleared",
+    "nuclear_start",
+    "path_online",
+    "source_available",
+    "source_unavailable",
+    "maintenance_postponed",
+    "transfer_planned",
+    "error",
+    "constructor",
+    "pending",
+    "",
+]
+
+
+def text_of(node: ast.expr | None) -> str:
+    """A string that the engine writes as it is."""
+    assert isinstance(node, ast.Constant), ast.dump(node) if node else node
+    assert isinstance(node.value, str), node.value
+    return node.value
+
+
+def given_by_the_engine(results: list[dict[str, Any]]) -> tuple[set[str], dict[str, str]]:
+    """Each kind of event that the engine can give, and each alarm with its severity.
+
+    A run has only some of them. So the kinds come from the enumeration of the events, from the
+    kinds that the source of the engine names for itself, from the contract and from the results.
+    The alarms come from each place of that source that raises one, and from the results.
+    """
+    kinds = {kind.value for kind in EventKind}
+    alarms: dict[str, str] = {}
+    for node in ast.walk(ast.parse(Path(engine.__file__).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call):
+            named = {keyword.arg: keyword.value for keyword in node.keywords}
+            if isinstance(named.get("event_kind"), ast.Constant):
+                kinds.add(text_of(named["event_kind"]))
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "raise_alarm":
+                code, severity = text_of(named.get("code")), text_of(named.get("severity"))
+                assert alarms.setdefault(code, severity) == severity, code
+        elif isinstance(node, ast.Compare) and ast.unparse(node.left) == "kind":
+            kinds |= {text_of(value) for value in node.comparators}
+    schema = json.loads(CONTRACT.read_text(encoding="utf-8"))["$defs"]
+    kinds |= set(schema["transition"]["properties"]["event_kind"]["enum"])
+    for result in results:
+        kinds |= {record["event_kind"] for record in result["transitions"]}
+        for record in result["alarms"]:
+            assert alarms.get(record["code"]) == record["severity"], record
+    assert set(alarms.values()) == set(schema["alarm"]["properties"]["severity"]["enum"]), alarms
+    return kinds, alarms
+
+
+def classes_in_the_table(
+    browser: Browser, site: str, kinds: list[str], alarms: list[tuple[str, str]]
+) -> list[str]:
+    """The class of each record, for a result with one event of each kind and then each alarm."""
+    answer = run_of_the_scenario(site)
+    result = answer.json()
+    event, alarm = result["transitions"][0], result["alarms"][0]
+    result["transitions"] = [{**event, "time_ms": 0, "event_kind": kind} for kind in kinds]
+    result["alarms"] = [
+        {**alarm, "time_ms": 0, "code": code, "severity": severity} for code, severity in alarms
+    ]
+    with opened(browser) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(
+                status=answer.status_code, content_type="application/json", body=json.dumps(result)
+            ),
+        )
+        run_scenario(page)
+        shown = page.evaluate(LOAD_AND_EVENTS)["events"]
+        screen.assert_quiet()
+    assert len(shown) == len(kinds) + len(alarms), shown
+    return [name.removeprefix("record-badge record-") for name in shown]
+
+
+def test_each_kind_of_event_and_each_alarm_of_the_engine_has_a_decided_class(
+    chromium: Browser, site: str
+) -> None:
+    """The end of a maintenance clears, as a restore does, and its start stays critical."""
+    catalog = httpx.get(f"{site}/api/v1/reference-scenarios", timeout=10).json()["scenarios"]
+    assert len(catalog) == 5, catalog
+    results = [run_of_the_scenario(site, entry["scenario_id"]).json() for entry in catalog]
+    given, severities = given_by_the_engine(results)
+    assert given == set(CLASS_OF_AN_EVENT), "A kind of event has no decided class."
+    assert set(severities) == set(CLASS_OF_AN_ALARM), "An alarm has no decided class."
+    kinds, alarms = sorted(given), sorted(severities.items())
+    shown = classes_in_the_table(chromium, site, kinds, alarms)
+    assert dict(zip(kinds, shown, strict=False)) == CLASS_OF_AN_EVENT
+    found = dict(zip([code for code, _ in alarms], shown[len(kinds) :], strict=True))
+    assert found == CLASS_OF_AN_ALARM
+
+
+def test_value_that_the_contract_does_not_know_has_the_neutral_class(
+    chromium: Browser, site: str
+) -> None:
+    alarms = [("unknown_alarm", value) for value in UNKNOWN_VALUES]
+    shown = classes_in_the_table(chromium, site, UNKNOWN_VALUES, alarms)
+    expected = ["transition"] * len(UNKNOWN_VALUES) + ["info"] * len(UNKNOWN_VALUES)
+    records = [("event", value) for value in UNKNOWN_VALUES]
+    records += [("alarm", value) for value in UNKNOWN_VALUES]
+    wrong = [
+        (record, name)
+        for record, name, neutral in zip(records, shown, expected, strict=True)
+        if name != neutral
+    ]
+    assert wrong == [], f"Unknown values with a class of a known one: {wrong}"
