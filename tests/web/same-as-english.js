@@ -28,8 +28,6 @@ export const SAME_AS_ENGLISH = {
   ],
   fr: [
     // French writes these words as English does.
-    "topology.node.source_a",
-    "topology.node.source_b",
     "evidence.category.transition",
     "evidence.status.alarm",
   ],
