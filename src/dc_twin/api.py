@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
+from starlette.types import Message, Receive, Scope, Send
 
 from dc_twin.engine import simulate, verify_replay
 from dc_twin.errors import DCTwinError, InvalidParameter
@@ -42,7 +43,33 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(
+class HeadAsGetAPI(FastAPI):
+    """Answer a HEAD request as the GET of its path, without the body.
+
+    The request goes through the middleware, the routes and the error handlers as a GET, so both
+    get the same status and the same header fields, on a route that is added later too. The work
+    of the GET is done, and its body is dropped. This stands around the whole application, because
+    the answer to an unforeseen error is made outside the middleware that is added to it.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            await super().__call__(scope, receive, send)
+            return
+
+        async def send_without_body(message: Message) -> None:
+            if message["type"] == "http.response.body":
+                message = {**message, "body": b""}
+            elif message["type"] == "http.response.pathsend":
+                # A server that sends files by itself gets the path of the file as the whole body.
+                message = {"type": "http.response.body", "body": b"", "more_body": False}
+            await send(message)
+
+        # The server keeps its own scope, and logs the request as the HEAD that it is.
+        await super().__call__({**scope, "method": "GET"}, receive, send_without_body)
+
+
+app = HeadAsGetAPI(
     title="dc-twin electrical simulator",
     version=__version__,
     description=(
@@ -138,7 +165,8 @@ async def no_route_error(request: Request, exc: HTTPException) -> JSONResponse:
     """Answer a request that no route takes in the shape of the other errors.
 
     The static files are mounted at the root, so a request with the wrong method for its route ends
-    there. They answer 404 to GET and HEAD, and 405 to all else, and name no method.
+    there. They answer 404 to GET and HEAD, and 405 to all else, and name no method. A HEAD
+    request comes here as a GET, and a path that takes GET takes HEAD.
     """
 
     path = request.url.path
@@ -149,7 +177,9 @@ async def no_route_error(request: Request, exc: HTTPException) -> JSONResponse:
         for method in route.methods or ()
     }
     if exc.status_code == HTTPStatus.METHOD_NOT_ALLOWED and not path.startswith("/api/"):
-        methods = methods or {"GET", "HEAD"}
+        methods = methods or {"GET"}
+    if "GET" in methods:
+        methods.add("HEAD")
     if not methods:
         return _problem(
             request,
