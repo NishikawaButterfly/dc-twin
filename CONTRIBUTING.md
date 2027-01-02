@@ -39,6 +39,7 @@ python scripts/check_versions.py dist\*.whl
 pip-audit
 node --check web/app.js
 node --check web/i18n.js
+node --check web/study-end.js
 node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```
@@ -55,7 +56,7 @@ Every sentence of the page is in `web/locales/en.json`, under a name that says w
 
 A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese, Thai and Japanese, three for Spanish and French, four for Polish and Russian, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
 
-The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, compares each language file with the English one, compares the state that `web/topology.js` gives each component with the one that the engine had, and checks the layout that it gives a design. The tests that open the page in Chromium are left out of `pytest`. To run them:
+The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, compares each language file with the English one, compares the state that `web/topology.js` gives each component with the one that the engine had, checks the layout that it gives a design, and checks how `web/study-end.js` reads the end of a study. The tests that open the page in Chromium are left out of `pytest`. To run them:
 
 ```powershell
 uv sync --all-extras --group browser

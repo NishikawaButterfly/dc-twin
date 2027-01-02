@@ -77,18 +77,24 @@ battery UPS. Sources fall into two classes: live (utilities and running
 generators) and stored (qualifying battery UPS units). In each interval the live
 class supplies as much of the service as it can, and the stored class the rest.
 
+**`end_of_study`.** An entry in `explanations`, present in every completed result.
+It says what the state at the horizon would serve and would not serve, and what
+each UPS holds there: figures that no metric counts. The web explorer shows it as
+*At the close of the study*.
+
 **Engine version.** Reported by `dc-twin --version`, by `/health/live` and in
 every result. Hashes are only comparable within one version, and
 [chapter 15](15-determinism-and-replay.md#what-another-engine-version-means)
 says what else can differ between two. The runs in this
-guide are from engine version `2.0.0-dev.4`.
+guide are from engine version `2.0.0-dev.5`.
 
 **Event.** A timestamped state change, one of eight kinds. Events at the same
 timestamp execute by semantic priority then event ID, and JSON array order is
 irrelevant.
 
 **Explanations.** A result block giving, for five metrics, the formula, input
-references, causal event references and a one-line interpretation.
+references, causal event references and a one-line interpretation. It also has
+`end_of_study`, and `stored_split_not_unique` when that applies.
 
 **Horizon (`horizon_ms`).** The scenario's total duration, 1 ms to seven days.
 A hard boundary: nothing is simulated past it and every event must fall inside
@@ -109,7 +115,7 @@ an IT workload; `priority` is a sort key, not a criticality classification.
 positive in the run's first solved state, or later goes from zero to positive.
 A run that begins under-served raises it at `0 ms` against
 `system.initialized`. One raise per outage, with no indication of how much or
-for how long.
+for how long. Neither raised nor cleared at the horizon, where no segment starts.
 
 **Maintenance.** A component availability value. Behaviourally identical to
 `failed` inside the solver; the difference is the alarm code, its `info`

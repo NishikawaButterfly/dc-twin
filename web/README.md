@@ -36,8 +36,11 @@ Preferred run response fields are:
 - Timeline: `timeline[]` with `start_ms`, `end_ms`, `demand_w`, `served_w`, `unserved_w`, `redundancy_state`, `battery_energy_mj`, `source_power_w`, `load_service_w`, `connection_flow_w`, `state_hash`, and `causal_event_ids`.
 - Evidence: `transitions[]`, `alarms[]`, and `telemetry[]`.
 - Metric rationale: optional `explanations` keyed by metric name.
+- End of the study: optional `explanations.end_of_study`, whose `input_refs` have a [fixed form](../docs/MODEL_SPECIFICATION.md#57-the-end-of-the-study).
 
 The client converts the contract's integer `W`, `mJ`, and `ms` values to human-readable `kW`, `kWh`, and elapsed time. It also tolerates common aliases and missing optional fields. Missing evidence is shown explicitly; it is never invented. Telemetry rows follow the result contract's `sequence`, `time_ms`, `component_id`, `metric`, `value`, `unit`, `quality`, and `state_hash` shape. The JSON and CSV downloads are built locally from the exact run response.
+
+The block "At the close of the study", under the cards of the metrics, is built from the figures of `explanations.end_of_study` and not from its summary. It says whether the state that the study leaves would serve the whole load, and what each UPS holds. Its look is a symbol and a colour: `×` when load would not be served, `!` when all load is served and a UPS is empty, out of service or on its battery, and `✓` otherwise. A result without the entry, from an older engine, has no block. When a string of the entry is not in the fixed form, the block shows the summary of the server, marked as English, with the symbol `—`.
 
 ## Languages
 
@@ -49,7 +52,8 @@ The page can be read in English, Spanish, simplified Chinese, Arabic, German, Hi
 | `locales/<code>.json` | The same entries in one other language: `es`, `zh-Hans`, `ar`, `de`, `hi`, `th`, `pl`, `fr`, `ru` and `ja`. |
 | `i18n.js` | The language logic, which needs no document: the list of the languages, the choice among them, placeholders, plural forms and numbers. The page and the Node tests load the same module. |
 | `topology.js` | The state of each component and of each connection of a design at one step of a result, and the layout of the design: where the box of each component stands, and the path of the line of each connection. It needs no document, and gives data and names of entries, and no text. The page and the Node tests load the same module. The page draws the layout and the state at the selected step, and takes the rows of its table from both. |
-| `app.js` | The page. It loads `i18n.js` and `topology.js` as modules and fetches the language files from its own origin. |
+| `study-end.js` | The figures of the end of the study, read from the strings of the result, with the kind of each UPS and the look of the block. It needs no document and gives no text. The page and the Node tests load the same module. |
+| `app.js` | The page. It loads `i18n.js`, `study-end.js` and `topology.js` as modules and fetches the language files from its own origin. |
 
 `index.html` holds no sentence. An element names the entry of its text in `data-i18n`, and the entry of an attribute in `data-i18n-attr`, as `aria-label:timeline.slider.label`. An entry is text, without markup, and the page writes it with `textContent` or as an attribute. A value that changes is a placeholder such as `{count}`. A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`: the forms that `Intl.PluralRules` names for the language, which are six for Arabic, four for Polish and Russian, three for Spanish and French, and one for Chinese, Thai and Japanese.
 

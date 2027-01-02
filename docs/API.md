@@ -26,7 +26,7 @@ Response: `200 OK`. In this example, `designs` is cut short where it has an elli
 
 ```json
 {
-  "engine_version": "2.0.0-dev.4",
+  "engine_version": "2.0.0-dev.5",
   "data_classification": "synthetic",
   "disclaimer": "Deterministic active-power capacity simulation; not AC power flow, protection, safety, control, or certification.",
   "scenarios": [
@@ -110,7 +110,7 @@ Response: `200 OK` with a complete [`SimulationResult` v1](../contracts/result/v
 | `timeline` | Half-open constant-state segments with flows, battery energy, causal events, and state hashes |
 | `transitions`, `alarms` | External and derived state evidence |
 | `telemetry` | Deterministically derived points, each marked synthetic |
-| `explanations` | Formula, input, event, and interpretation links for key metrics, and `stored_split_not_unique` when the IDs of the UPS units decided how they share the load |
+| `explanations` | Formula, input, event, and interpretation links for key metrics, `stored_split_not_unique` when the IDs of the UPS units decided how they share the load, and, in every completed result, `end_of_study`: what the state at the end of the study would serve and what each UPS still holds, in [a fixed form](MODEL_SPECIFICATION.md#57-the-end-of-the-study) |
 
 Errors:
 
@@ -197,14 +197,14 @@ Returns `404 run.not_found` when the run is not retained.
 Process-level health. It does not test PostgreSQL.
 
 ```json
-{"status":"live","engine_version":"2.0.0-dev.4"}
+{"status":"live","engine_version":"2.0.0-dev.5"}
 ```
 
 ### `GET /health/ready`
 
 Dependency readiness. The memory adapter is immediately ready; the PostgreSQL adapter executes a minimal database query.
 
-- `200 OK`: `{"status":"ready","engine_version":"2.0.0-dev.4"}`
+- `200 OK`: `{"status":"ready","engine_version":"2.0.0-dev.5"}`
 - `503 Service Unavailable`: `{"status":"not_ready"}`
 
 ## Problem Details

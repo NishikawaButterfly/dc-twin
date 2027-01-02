@@ -31,7 +31,7 @@ dc-twin --version
 ```
 
 ```text
-dc-twin 0.3.0.dev0 (engine 2.0.0-dev.4)
+dc-twin 0.3.0.dev0 (engine 2.0.0-dev.5)
 ```
 
 Then validate a bundled design:
@@ -89,7 +89,7 @@ place — so an interrupted run never leaves a half-written result.
 The success line carries the three things you will want:
 
 ```json
-{"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "output": "...\\results\\maint.json", "run_id": "run-b92bbdfef063c9e3"}
+{"computation_hash": "91ae233cb677abfef347688c66fd0f5838548c94278847c33c5ea8464bfe1792", "output": "...\\results\\maint.json", "run_id": "run-91ae233cb677abfe"}
 ```
 
 The `run_id` is content-addressed: `run-` plus the first 16 hex characters of
@@ -108,6 +108,11 @@ scenario, metrics, timeline, transitions, alarms, telemetry, explanations
 It is written sorted and indented, so it diffs cleanly in version control. It
 is also large: the ten-minute composite reference run at 1,000 ms resolution
 produces 600 timeline segments and 5,790 telemetry points.
+
+Each entry of `explanations` carries the name of a metric, but for two.
+`end_of_study` is in every completed result and says what the study leaves at its
+end, as [chapter 9](09-creating-a-scenario.md#choosing-the-horizon) describes.
+`stored_split_not_unique` is there when it applies, as chapter 6 describes.
 
 For reading it interactively, extract what you need:
 
@@ -167,8 +172,8 @@ safety, control, or certification.
 Running `REF-DC-2N-001` returns the complete result envelope:
 
 ```text
-  run_id            run-08d7b363191f52c3
-  computation_hash  08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62
+  run_id            run-d4566d6664b4ecfd
+  computation_hash  d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912
 ```
 
 That is character for character the hash the CLI produces for the same fixture.
@@ -181,7 +186,7 @@ credentials.
 **Replay.** `POST /api/v1/runs/{run_id}/replay` runs it again and compares:
 
 ```json
-{"run_id": "run-08d7b363191f52c3", "verdict": "reproduced", "matches": true, "content_identical": true, "differences": {}, "expected_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "actual_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "replay_run_id": "run-08d7b363191f52c3"}
+{"run_id": "run-d4566d6664b4ecfd", "verdict": "reproduced", "matches": true, "content_identical": true, "differences": {}, "expected_computation_hash": "d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912", "actual_computation_hash": "d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912", "replay_run_id": "run-d4566d6664b4ecfd"}
 ```
 
 **Telemetry.** `GET /api/v1/runs/{run_id}/telemetry.csv` is the only export
@@ -217,8 +222,8 @@ curl http://127.0.0.1:8099/health/ready
 ```
 
 ```json
-{"status": "live", "engine_version": "2.0.0-dev.4"}
-{"status": "ready", "engine_version": "2.0.0-dev.4"}
+{"status": "live", "engine_version": "2.0.0-dev.5"}
+{"status": "ready", "engine_version": "2.0.0-dev.5"}
 ```
 
 `/health/live` is process-level and does not test the database. `/health/ready`
@@ -253,6 +258,36 @@ Modeled redundancy state    No path    Scenario state, not certification
 
 Those caveat lines are not decoration. They are the shortest correct reading of
 each number, and chapter 19 expands every one of them.
+
+**At the close of the study.** A block under the tiles says what the run leaves
+at its end, which no tile counts: whether that state would serve the whole load,
+and what each UPS holds. It does not follow the slider. For `REF-DC-2N-001` it
+reads:
+
+```text
+At the close of the study
+The state that the study leaves serves the whole load.
+ups-a: no stored energy left.
+ups-b: 120 kWh stored.
+```
+
+When the state would leave load without supply, the first sentence says how much,
+of how much, and that the metrics do not count it.
+
+A UPS that is failed or in maintenance is named as out of service, with the
+energy that it cannot use. One that is on its battery has the power that it
+supplies and the time that its energy lasts at that power, rounded down. The
+block has a symbol as well as a colour:
+
+| Mark | Colour | At the end |
+|:---:|---|---|
+| × | red | load would not be served |
+| ! | brown | all load is served, and a UPS is empty, out of service or on its battery |
+| ✓ | green | all load is served, and no UPS is in one of those states |
+
+A result of an older engine has no such block. If the page cannot read the
+figures of a result, the block shows the sentences of the server, in English,
+with the symbol — in grey.
 
 **Timeline position.** A slider across the segments, with the drawing of the
 design, the served-versus-unserved chart and the aggregate UPS energy gauge all
@@ -339,6 +374,12 @@ event. So the event of a failure has the neutral mark ◆, and the alarm that th
 failure raises has a row of its own, with the red ×. The mark of an event goes
 by its kind alone: `generator_running` has the neutral mark also when the
 generator runs after a failed start.
+
+At the last step no row is shown as still to come: what falls on the end of the
+run has no step of its own. The drawing and the table of the components show that
+last step, and not the state that the run leaves. So a UPS that empties at the
+end is still on its battery there, and the block *At the close of the study* says
+that it is empty.
 
 One caution: **this table shows alarms raised and never shows alarms cleared.**
 The composite run clears `maintenance_active` at 420,000 ms and `load_unserved`

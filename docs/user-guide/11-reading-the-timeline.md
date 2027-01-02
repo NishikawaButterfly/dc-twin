@@ -50,6 +50,11 @@ Boundaries 1, 3 and 4 are what the simulation needs to be correct. Boundary 2
 is what *you* asked for. This is why changing `resolution_ms` changes the
 segment count without changing a single metric, as chapter 9 demonstrated.
 
+No segment starts at the horizon. An event or a battery milestone that falls there
+is in `transitions`, and no segment names it in `causal_event_ids`. The state that
+it leaves is in `explanations.end_of_study`, as
+[chapter 9](09-creating-a-scenario.md#choosing-the-horizon) describes.
+
 ## The rule that catches everyone
 
 > Power and flow values apply **throughout** the interval.

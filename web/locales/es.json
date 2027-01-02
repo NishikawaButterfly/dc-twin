@@ -128,6 +128,15 @@
   "kpi.redundancy.context": "Estado del escenario, no una certificación",
   "kpi.redundancy.explanation": "El estado de redundancia resume las rutas de suministro independientes modeladas durante este escenario sintético. No certifica la instalación física.",
 
+  "study_end.title": "Al final del escenario",
+  "study_end.served": "En el estado que deja el escenario, se suministra toda la carga.",
+  "study_end.unserved": "En el estado que deja el escenario, quedaría sin suministrar una carga de {unserved} sobre un total de {demanded}. Las métricas terminan en este instante y no la incluyen.",
+  "study_end.ups.stored": "{ups}: {energy} de energía almacenada.",
+  "study_end.ups.empty": "{ups}: sin energía almacenada.",
+  "study_end.ups.discharging": "{ups}: {energy} de energía almacenada. Suministra {power} desde la batería, con una autonomía de {time} a esa potencia.",
+  "study_end.ups.out": "{ups}: fuera de servicio. No puede usar la energía que almacena: {energy}.",
+  "study_end.ups.out_empty": "{ups}: fuera de servicio y sin energía almacenada.",
+
   "timeline.kicker": "Repetición determinista",
   "timeline.title": "Posición en la cronología",
   "timeline.slider.label": "Paso de la cronología de la simulación",

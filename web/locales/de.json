@@ -124,6 +124,15 @@
   "kpi.redundancy.context": "Zustand im Szenario, keine Zertifizierung",
   "kpi.redundancy.explanation": "Der Redundanzzustand fasst die modellierten unabhängigen Versorgungspfade in diesem synthetischen Szenario zusammen. Er ist keine Zertifizierung der realen Installation.",
 
+  "study_end.title": "Am Ende des Szenarios",
+  "study_end.served": "In dem Zustand, den das Szenario hinterlässt, ist die gesamte Last versorgt.",
+  "study_end.unserved": "In dem Zustand, den das Szenario hinterlässt, wäre eine Last von {unserved} von insgesamt {demanded} nicht versorgt. Die Kennzahlen enden zu diesem Zeitpunkt und berücksichtigen sie nicht.",
+  "study_end.ups.stored": "{ups}: {energy} gespeichert.",
+  "study_end.ups.empty": "{ups}: keine gespeicherte Energie mehr.",
+  "study_end.ups.discharging": "{ups}: {energy} gespeichert. Sie liefert {power} aus der Batterie. Überbrückungszeit bei dieser Leistung: {time}.",
+  "study_end.ups.out": "{ups}: ausgefallen oder in Instandhaltung. Sie kann die gespeicherte Energie von {energy} nicht nutzen.",
+  "study_end.ups.out_empty": "{ups}: ausgefallen oder in Instandhaltung, keine gespeicherte Energie mehr.",
+
   "timeline.kicker": "Deterministischer Wiederholungslauf",
   "timeline.title": "Position auf der Zeitleiste",
   "timeline.slider.label": "Schritt auf der Zeitleiste der Simulation",

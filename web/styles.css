@@ -729,6 +729,25 @@ select:disabled {
   font-size: 0.7rem;
 }
 
+.study-end {
+  margin-top: 14px;
+}
+
+.study-end h2 {
+  font-size: 0.95rem;
+}
+
+.study-end p,
+.study-end li {
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+.study-end ul {
+  margin: 6px 0 0;
+  padding-inline-start: 1.2em;
+}
+
 .explanation {
   margin-top: 13px;
   border-top: 1px solid #e5ebf0;
@@ -1476,6 +1495,7 @@ tbody tr.is-divergent {
 
   .scope-notice,
   .panel,
+  .study-end,
   .kpi-card {
     break-inside: avoid;
     box-shadow: none;

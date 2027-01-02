@@ -152,6 +152,18 @@ def generator_snapshot_data(*, initial_status: str = "available") -> dict[str, A
     return data
 
 
+def loss_of_utility_a(time_ms: int) -> dict[str, Any]:
+    """Build a run of the 2N reference design that loses utility A. It ends at 600,000 ms.
+
+    UPS A carries its half of the load for 540,000 ms. So the loss at 60,000 ms empties it at the
+    instant at which the study ends.
+    """
+    scenario = reference_scenario_data("healthy.scenario.json")
+    scenario["scenario_id"] = f"loss-of-utility-a-at-{time_ms}"
+    scenario["events"] = [status_event(time_ms, "component_failure", "utility-a")]
+    return scenario
+
+
 def active_alarms(result: dict[str, Any]) -> dict[int, list[tuple[str, str | None]]]:
     """Give the code and component of each alarm that is active after the events of each time."""
     alarms = {alarm["id"]: (alarm["code"], alarm["component_id"]) for alarm in result["alarms"]}

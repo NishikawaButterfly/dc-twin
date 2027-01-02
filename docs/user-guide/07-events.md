@@ -76,6 +76,10 @@ the battery empties, the run records `ups_depleted` and then the restore, raises
 `ups_energy_depleted`, and no load goes unserved. Events at `0 ms` count the same
 way: a transfer at `0 ms` that completes the design raises no alarm.
 
+At the horizon the group is applied too, but no time follows, so service is not
+evaluated there: [chapter 9](09-creating-a-scenario.md#choosing-the-horizon)
+says what the result has instead.
+
 ## Failures
 
 A `component_failure` is a declaration, not a detection. It says: at this

@@ -20,6 +20,7 @@ and disappear when the machine stops itself.
 - Applies failure, restoration, maintenance, load-step, generator-outcome, and atomic-transfer events in a deterministic order, with explicit tie-breaks for equal-time events.
 - Allocates power with an integer max-flow pass over component and connection ratings, in `(priority, service_order, component_id)` order. A later load can move an earlier one to another route and cannot take power from it, and batteries supply only what live sources cannot.
 - Records SHA-256 replay and state hashes plus a formula-level explanation for each metric, so the same inputs and model version reproduce the same result hash.
+- Says what the study leaves at its end: what that state would serve, and what each UPS still holds. No metric shows it, because the metrics stop there.
 - Serves stored runs through a read-only FastAPI application, a dependency-free web page, and immutable PostgreSQL records with Alembic migrations. The API exposes only the bundled reference scenarios and accepts no arbitrary topology.
 - Shows the page in English, Spanish, simplified Chinese, Arabic, German, Hindi, Thai, Polish, French, Russian or Japanese, as the reader chooses in its header. See [the language of the page](docs/user-guide/10-running-a-scenario.md#the-language-of-the-page) and the limits below.
 
@@ -79,11 +80,12 @@ python scripts/check_reference_results.py
 python -m unittest discover -s tests -v
 node --check web/app.js
 node --check web/i18n.js
+node --check web/study-end.js
 node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```
 
-The last command needs Node 22 or newer. It runs the language logic of the page, compares each language file with the English one, compares the state that `web/topology.js` gives each component with the one that the engine had, and checks the layout that it gives a design.
+The last command needs Node 22 or newer. It runs the language logic of the page, compares each language file with the English one, compares the state that `web/topology.js` gives each component with the one that the engine had, checks the layout that it gives a design, and checks how `web/study-end.js` reads the end of a study.
 
 CI additionally opens the page in Chromium in each of its languages, and runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, a build of the package that is installed in an empty environment and used there, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
 

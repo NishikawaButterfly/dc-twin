@@ -73,7 +73,7 @@ get http://127.0.0.1:8000/ | grep --fixed-strings '<title>'
 # The server offers the modules of the page and each of its eleven language files as the
 # checkout has them, from the copies in the package. The languages are named here, so that a
 # file that is missing in the checkout fails as one that is missing in the package does.
-for module in i18n.js topology.js; do
+for module in i18n.js study-end.js topology.js; do
   get "http://127.0.0.1:8000/${module}" | cmp - "${root}/web/${module}"
 done
 for code in en es zh-Hans ar de hi th pl fr ru ja; do

@@ -58,6 +58,29 @@ That makes the horizon an input to every energy metric, and a lever you can
 pull without noticing. Two runs with different horizons are not comparable on
 any energy figure, and are barely comparable on a service ratio.
 
+What falls exactly on the horizon is recorded as state, but no time follows in
+which a load could gain or lose service. A component that fails there raises its
+alarm, and a battery that empties there raises `ups_energy_depleted`. Neither
+changes a metric, and `load_unserved` is neither raised nor cleared. Take the 2N
+reference design, lose `utility-a` at 60,000 ms and end at 600,000 ms: UPS A
+carries 800 kW for exactly those 540 s. The metrics show no loss, and the battery
+is empty.
+
+So every result says what the study leaves, in the entry `end_of_study` of its
+`explanations`. For that run its `input_refs` end with:
+
+```text
+end_of_study time_ms=600000 demand_w=1600000 served_w=800000 unserved_w=800000 transitions=1 ups_units=2
+component:ups-a energy_mj=0 in_service=true battery_w=0
+component:ups-b energy_mj=432000000000 in_service=true battery_w=0
+```
+
+800 kW of 1,600 kW would not be served in the state that the run leaves. No
+metric counts that. If `unserved_w` is above zero there, or a UPS has a
+`remaining_ms`, a longer horizon can show a loss that this run does not. The
+[model specification](../MODEL_SPECIFICATION.md#57-the-end-of-the-study) says
+what each key means.
+
 Pick the horizon to cover the story you are telling, from a stable state before
 the first event to a stable state after the last, and keep it identical across
 any set of runs you intend to compare.
@@ -82,7 +105,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-73de9a610e43d24f", "metric_differences": {}, "right_run_id": "run-a351571bc96cea6c", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
 ```
 
 Every metric, alarm and event is identical. What changed is the output size:
@@ -158,7 +181,7 @@ dc-twin validate-scenario guide-2n.snapshot.json maint-overlap.scenario.json
 ```
 
 ```json
-{"dry_run": {"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "result_bytes": 1962974, "run_id": "run-b92bbdfef063c9e3", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
+{"dry_run": {"computation_hash": "91ae233cb677abfef347688c66fd0f5838548c94278847c33c5ea8464bfe1792", "result_bytes": 1963720, "run_id": "run-91ae233cb677abfe", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
 ```
 
 The `hash` is the SHA-256 of the canonical scenario JSON, and it appears

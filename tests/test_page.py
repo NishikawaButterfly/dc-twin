@@ -141,7 +141,7 @@ class PageSentenceTests(unittest.TestCase):
     def test_no_english_sentence_is_written_in_the_page_or_in_its_scripts(self) -> None:
         sources = {
             name: " ".join((WEB / name).read_text(encoding="utf-8").split())
-            for name in ("index.html", "app.js", "i18n.js", "topology.js")
+            for name in ("index.html", "app.js", "i18n.js", "study-end.js", "topology.js")
         }
         written = []
         for key, value in english().items():
@@ -154,7 +154,7 @@ class PageSentenceTests(unittest.TestCase):
 
     def test_scripts_hold_no_sentence_but_the_listed_one(self) -> None:
         found = []
-        for name in ("app.js", "i18n.js", "topology.js"):
+        for name in ("app.js", "i18n.js", "study-end.js", "topology.js"):
             script = (WEB / name).read_text(encoding="utf-8")
             for token in LITERAL_OR_COMMENT.findall(script):
                 if token.startswith(("//", "/*")):
@@ -179,7 +179,7 @@ class PageSentenceTests(unittest.TestCase):
         self.assertEqual(words, ["No", "answer", "from", "yet"])
 
     def test_scripts_write_text_and_never_markup(self) -> None:
-        for name in ("app.js", "i18n.js", "topology.js"):
+        for name in ("app.js", "i18n.js", "study-end.js", "topology.js"):
             script = (WEB / name).read_text(encoding="utf-8")
             for writer in MARKUP_WRITERS:
                 with self.subTest(script=name, writer=writer):
@@ -312,7 +312,7 @@ class PageSentenceTests(unittest.TestCase):
         page = markup()
         self.assertEqual(page.scripts, [{"type": "module", "src": "./app.js"}])
         script = (WEB / "app.js").read_text(encoding="utf-8")
-        for module in ("i18n.js", "topology.js"):
+        for module in ("i18n.js", "study-end.js", "topology.js"):
             self.assertIn(f'from "./{module}";', script)
         self.assertIn(f'content="{POLICY}"', (WEB / "index.html").read_text(encoding="utf-8"))
 
@@ -343,7 +343,7 @@ class PageServingTests(unittest.TestCase):
         self.assertEqual(response.json()["error_code"], "api.route_not_found")
 
     def test_each_module_of_the_page_is_served_as_a_script(self) -> None:
-        for name in ("i18n.js", "topology.js"):
+        for name in ("i18n.js", "study-end.js", "topology.js"):
             with self.subTest(script=name):
                 response = self.client.get(f"/{name}")
                 self.assertEqual(response.status_code, 200)

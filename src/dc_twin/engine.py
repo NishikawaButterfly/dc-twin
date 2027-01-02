@@ -26,6 +26,11 @@ from dc_twin.version import ENGINE_VERSION
 # A run enters its first solved state from a nominal fully served baseline, so a scenario
 # that is already short at time zero raises the same alarm as one that becomes short later.
 _NOMINAL_UNSERVED_W = 0
+# The most event references that result schema v1 allows in one explanation.
+_MAX_EVENT_REFS = 1_000
+# The summary of the end of a study names this many UPS units, so that it stays below the 2,000
+# characters that the schema allows. input_refs has the figures of every unit.
+_NAMED_UNITS = 8
 
 
 @dataclass(slots=True)
@@ -106,11 +111,78 @@ class _AlarmLedger:
         return [alarm_id] if alarm_id is not None else []
 
 
+@dataclass(frozen=True, slots=True)
+class _StoredEnergy:
+    """What a UPS holds at the end of a study, and the power that its battery supplies there."""
+
+    ups_id: str
+    energy_mj: int
+    in_service: bool
+    battery_w: int
+
+    @property
+    def needs_attention(self) -> bool:
+        return self.energy_mj == 0 or not self.in_service or self.battery_w > 0
+
+    def figures(self) -> str:
+        """Write the unit in the fixed form that docs/MODEL_SPECIFICATION.md gives."""
+
+        remaining = f" remaining_ms={self.energy_mj // self.battery_w}" if self.battery_w else ""
+        return (
+            f"component:{self.ups_id} energy_mj={self.energy_mj} "
+            f"in_service={'true' if self.in_service else 'false'} "
+            f"battery_w={self.battery_w}{remaining}"
+        )
+
+    def sentence(self) -> str:
+        if not self.in_service:
+            stored = (
+                f"cannot use the {self.energy_mj} mJ that it holds"
+                if self.energy_mj
+                else "has no stored energy left"
+            )
+            return f"{self.ups_id} is out of service and {stored}."
+        if not self.energy_mj:
+            return f"{self.ups_id} has no stored energy left."
+        if self.battery_w:
+            return (
+                f"{self.ups_id} holds {self.energy_mj} mJ and supplies {self.battery_w} W from its "
+                f"battery, which lasts {self.energy_mj // self.battery_w} ms at that power."
+            )
+        return f"{self.ups_id} holds {self.energy_mj} mJ."
+
+
+def _end_summary(time_ms: int, left: CapacityFlowSummary, units: Sequence[_StoredEnergy]) -> str:
+    """Say the figures of the end of a study in sentences for a person."""
+
+    if left.unserved_w:
+        service = (
+            f"would not serve {left.unserved_w} W of {left.demand_w} W. "
+            "The metrics stop at this time and do not count it."
+        )
+    elif left.demand_w:
+        service = f"serves the whole demand of {left.demand_w} W."
+    else:
+        service = "has no demand."
+    sentences = [f"At {time_ms} ms, the end of the study, the state that it leaves {service}"]
+    # The units that need attention come first, each group in the order of the IDs.
+    ordered = sorted(units, key=lambda unit: not unit.needs_attention)
+    sentences += [unit.sentence() for unit in ordered[:_NAMED_UNITS]]
+    others = len(units) - _NAMED_UNITS
+    if others > 0:
+        noun = "UPS unit is" if others == 1 else "UPS units are"
+        sentences.append(f"{others} more {noun} in input_refs.")
+    if not units:
+        sentences.append("The design has no UPS.")
+    return " ".join(sentences)
+
+
 class _Run:
     """The state of a run at one instant, and the transitions that led to it.
 
     The transitions of an instant have an order, which decides the state that they leave, but no
-    time passes between them. So service is judged once, on the state after the last of them.
+    time passes between them. So service is judged once, on the state after the last of them, and
+    for the step that starts there. At the end of the study no step starts.
     """
 
     def __init__(self, snapshot: Snapshot, first_events: Sequence[Event]) -> None:
@@ -132,6 +204,7 @@ class _Run:
         )
         for event in first_events:
             self._apply_external(event)
+        _validate_runtime_switching(snapshot, self.state)
         self.summary = self._judge_service(before_unserved_w=_NOMINAL_UNSERVED_W)
 
     def _record(
@@ -161,8 +234,11 @@ class _Run:
         self.sequence += 1
         _check_transition_limit(self.sequence)
 
-    def settle(self, events: Sequence[Event]) -> None:
-        """Apply the battery milestones and then the events of this instant, and judge service."""
+    def settle(self, events: Sequence[Event], *, step_follows: bool) -> None:
+        """Apply the battery milestones and then the events of this instant.
+
+        Service is judged when a step follows. Without one the service alarm stays as it is.
+        """
 
         milestones = _battery_milestones(self.snapshot, self.state, self.summary)
         if not milestones and not events:
@@ -172,7 +248,9 @@ class _Run:
             self._apply_internal(kind, component_id)
         for event in events:
             self._apply_external(event)
-        self.summary = self._judge_service(before_unserved_w=self.summary.unserved_w)
+        _validate_runtime_switching(self.snapshot, self.state)
+        if step_follows:
+            self.summary = self._judge_service(before_unserved_w=self.summary.unserved_w)
 
     def _apply_external(self, event: Event) -> None:
         before_hash = _state_hash(self.state)
@@ -202,7 +280,6 @@ class _Run:
     def _judge_service(self, *, before_unserved_w: int) -> CapacityFlowSummary:
         """Solve the state that an instant leaves. Its last transition gets the service alarm."""
 
-        _validate_runtime_switching(self.snapshot, self.state)
         summary = solve_capacity(self.snapshot, self.state)
         last = self.transitions[-1]
         raised, cleared = _service_alarms(
@@ -237,6 +314,39 @@ class _Run:
                 "split in more than one way, and their IDs decide the split. With other IDs a "
                 "battery can last for another time, and a load can receive other energy after that."
             ),
+        }
+
+    def explain_end(self) -> dict[str, Any]:
+        """Say what the state after the last transition of the study serves, and what is stored.
+
+        The state is solved for these figures alone: nothing else in the result has them.
+        """
+
+        left = solve_capacity(self.snapshot, self.state)
+        battery_w = {ups_id: power_w for ups_id, power_w, _ in _discharging(self.snapshot, left)}
+        units = [
+            _StoredEnergy(
+                ups_id, energy_mj, self.state.in_service(ups_id), battery_w.get(ups_id, 0)
+            )
+            for ups_id, energy_mj in sorted(self.state.battery_energy_mj.items())
+        ]
+        transitions = [
+            item["event_id"] for item in self.transitions if item["time_ms"] == self.current_time
+        ]
+        return {
+            "formula": (
+                "state after the last transition at horizon_ms, where no step starts and no "
+                "metric counts; remaining_ms = floor(energy_mj / battery_w)"
+            ),
+            "input_refs": [
+                f"end_of_study time_ms={self.current_time} demand_w={left.demand_w} "
+                f"served_w={left.served_w} unserved_w={left.unserved_w} "
+                f"transitions={len(transitions)} ups_units={len(units)}",
+                *(unit.figures() for unit in units),
+            ],
+            # An event can have the ID that the engine gives to a milestone.
+            "event_refs": list(dict.fromkeys(transitions))[:_MAX_EVENT_REFS],
+            "summary": _end_summary(self.current_time, left, units),
         }
 
     def _raise_internal_alarm(self, kind: str, component_id: str, event_id: str) -> str:
@@ -304,7 +414,7 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
             )
         )
         run.current_time = boundary
-        run.settle(_take_events(pending, boundary))
+        run.settle(_take_events(pending, boundary), step_follows=boundary < scenario.horizon_ms)
 
     if pending:
         raise InvariantError("engine.unconsumed_events", "Not every validated event was consumed.")
@@ -314,6 +424,9 @@ def simulate(snapshot: Snapshot, scenario: Scenario) -> dict[str, Any]:
     if run.split_explanation is not None:
         run.split_explanation["input_refs"][:0] = explanations["unserved_energy_mj"]["input_refs"]
         explanations["stored_split_not_unique"] = run.split_explanation
+    end_of_study = run.explain_end()
+    end_of_study["input_refs"][:0] = explanations["unserved_energy_mj"]["input_refs"]
+    explanations["end_of_study"] = end_of_study
     semantic_result: dict[str, Any] = {
         "schema_id": "dc-twin.simulation-result",
         "schema_version": "1.0.0",

@@ -124,6 +124,15 @@
   "kpi.redundancy.context": "Scenario state, not certification",
   "kpi.redundancy.explanation": "The redundancy state summarizes modeled independent serving paths during this synthetic scenario. It does not certify the physical installation.",
 
+  "study_end.title": "At the close of the study",
+  "study_end.served": "The state that the study leaves serves the whole load.",
+  "study_end.unserved": "The state that the study leaves would not serve {unserved} of {demanded}. The metrics stop at this instant and do not count it.",
+  "study_end.ups.stored": "{ups}: {energy} stored.",
+  "study_end.ups.empty": "{ups}: no stored energy left.",
+  "study_end.ups.discharging": "{ups}: {energy} stored. It supplies {power} from its battery, which lasts {time} at that power.",
+  "study_end.ups.out": "{ups}: out of service. It cannot use the {energy} that it holds.",
+  "study_end.ups.out_empty": "{ups}: out of service, with no stored energy left.",
+
   "timeline.kicker": "Deterministic replay",
   "timeline.title": "Timeline position",
   "timeline.slider.label": "Simulation timeline step",

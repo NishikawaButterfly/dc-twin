@@ -26,7 +26,15 @@ from dc_twin.errors import ContractError, DCTwinError
 from dc_twin.models import Scenario, Snapshot
 from dc_twin.reference import ReferenceCatalog, ReferenceScenario, ReferenceSnapshot
 from dc_twin.validation import parse_scenario, parse_snapshot
-from tests.helpers import ROOT, minimal_scenario_data, minimal_snapshot_data
+from tests.helpers import (
+    ROOT,
+    loss_of_utility_a,
+    minimal_scenario_data,
+    minimal_snapshot_data,
+    network_data,
+    reference_snapshot_data,
+    status_event,
+)
 
 HAS_API = importlib.util.find_spec("fastapi") is not None
 HAS_JSONSCHEMA = importlib.util.find_spec("jsonschema") is not None
@@ -757,6 +765,118 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("stored_split_not_unique", result["explanations"])
         errors_in = self.validator_for("made-up.result.json", result)
         self.assertEqual(list(errors_in(result)), [])
+
+    def end_of(self, design: dict[str, Any], scenario: dict[str, Any]) -> dict[str, Any]:
+        """Run a scenario, validate its result, and give the entry on the end of the study."""
+        snapshot = parse_snapshot(design)
+        result = simulate(snapshot, parse_scenario(scenario, snapshot))
+        errors_in = self.validator_for("made-up.result.json", result)
+        self.assertEqual([error.json_path for error in errors_in(result)], [])
+        self.assertIn("end_of_study", result["explanations"])
+        entry: dict[str, Any] = result["explanations"]["end_of_study"]
+        return entry
+
+    @needs_jsonschema
+    def test_every_completed_result_says_what_the_study_leaves_and_validates(self) -> None:
+        documents = named_documents()
+        designs = {
+            document["snapshot_id"]: document
+            for name, document in documents.items()
+            if name.endswith(".snapshot.json")
+        }
+        stopped = []
+        for name, scenario in documents.items():
+            if not name.endswith(".scenario.json"):
+                continue
+            with self.subTest(name):
+                try:
+                    entry = self.end_of(designs[scenario["snapshot_id"]], scenario)
+                except DCTwinError:
+                    stopped.append(name.rpartition("/")[2])
+                    continue
+                head = f"end_of_study time_ms={scenario['horizon_ms']} "
+                self.assertTrue(entry["input_refs"][2].startswith(head), entry["input_refs"])
+        self.assertEqual(stopped, ["parallel.scenario.json"])
+        for failed_ms in (59_000, 60_000, 61_000):
+            with self.subTest(failed_ms=failed_ms):
+                self.end_of(reference_snapshot_data(), loss_of_utility_a(failed_ms))
+
+    @needs_jsonschema
+    def test_entry_on_the_end_lists_no_more_events_than_the_schema_allows(self) -> None:
+        # The battery empties at the instant of the most events that a scenario can have.
+        data = network_data(
+            [
+                ("source", "utility", 100, {"initial_status": "failed"}),
+                ("ups", "ups", 100, {"usable_energy_mj": 80_000}),
+                ("load", "load", 80),
+            ],
+            [("source", "ups", 100), ("ups", "load", 100)],
+        )
+        transfers = [
+            {
+                "id": f"transfer-{number:04}",
+                "time_ms": 1_000,
+                "kind": "atomic_transfer",
+                "open_connection_ids": [],
+                "close_connection_ids": ["source-to-ups"],
+            }
+            for number in range(1_000)
+        ]
+        milestone = "system.ups_depleted.ups.1000"
+        for count in (999, 1_000):
+            with self.subTest(count):
+                events = transfers[:count]
+                entry = self.end_of(data, minimal_scenario_data(events=events))
+                self.assertIn(f" transitions={count + 1} ", entry["input_refs"][2])
+                expected = [milestone, *(event["id"] for event in events)]
+                self.assertEqual(entry["event_refs"], expected[:1_000])
+
+    @needs_jsonschema
+    def test_entry_on_the_end_names_an_event_with_the_id_of_a_milestone_once(self) -> None:
+        data = minimal_snapshot_data()
+        data["components"][1] |= {
+            "kind": "ups",
+            "usable_energy_mj": 80_000,
+            "low_energy_threshold_pct": 50,
+        }
+        milestone = "system.ups_depleted.bus.1000"
+        events = [
+            status_event(0, "component_failure", "source"),
+            status_event(1_000, "component_restore", "source") | {"id": milestone},
+        ]
+        entry = self.end_of(data, minimal_scenario_data(events=events))
+        self.assertIn(" transitions=2 ", entry["input_refs"][2])
+        self.assertEqual(entry["event_refs"], [milestone])
+
+    @needs_jsonschema
+    def test_entry_on_the_end_has_room_for_every_ups_that_a_design_can_have(self) -> None:
+        # A design has at most 250 components, and an entry has room for 1,000 inputs. So each UPS
+        # has its figures there, with the longest IDs and the largest numbers too.
+        most = read_json("contracts/electrical-design-snapshot/v1/schema.json")["properties"][
+            "components"
+        ]["maxItems"]
+        room = read_json("contracts/result/v1/schema.json")["$defs"]["explanation"]["properties"][
+            "input_refs"
+        ]["maxItems"]
+        self.assertLessEqual(most + 3, room)
+        names = [f"ups-{number:03}-".ljust(64, "x") for number in range(most - 1)]
+        fields = {"usable_energy_mj": 10**18}
+        data = network_data(
+            [*((name, "ups", 10**10, fields) for name in names), ("load", "load", 10**10)],
+            [(name, "load", 10**10) for name in names],
+        )
+        # A connection has an ID of at most 64 characters.
+        for number, connection in enumerate(data["connections"]):
+            connection["id"] = f"line-{number}"
+        scenario = minimal_scenario_data() | {"resolution_ms": 1_000}
+        entry = self.end_of(data, scenario)
+        self.assertEqual(len(entry["input_refs"]), most + 2)
+        self.assertTrue(entry["input_refs"][2].endswith(f" ups_units={most - 1}"))
+        self.assertEqual(
+            [reference.split()[0] for reference in entry["input_refs"][3:]],
+            [f"component:{name}" for name in names],
+        )
+        self.assertTrue(entry["summary"].endswith(" 241 more UPS units are in input_refs."))
 
     @needs_jsonschema
     def test_parser_and_schemas_differ_as_the_errata_say(self) -> None:

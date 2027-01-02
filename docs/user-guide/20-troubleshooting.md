@@ -360,7 +360,7 @@ Exit code 5 or 6 from the CLI, or `"matches": false` from the API. The
 
 ## Problems with no error message
 
-The hardest failures are the ones that produce a clean run. Three to check for
+The hardest failures are the ones that produce a clean run. Four to check for
 deliberately:
 
 **A run whose whole story is one alarm at `0 ms`.** If the shortfall exists
@@ -381,6 +381,12 @@ It means the live path you were counting on does not carry enough in the
 model: a component unavailable, a connection open, or a rating too small. Read
 `source_power_w` for `ups-*` keys with a positive value, then work upstream
 from that UPS to find what is missing. Chapters 5 and 18 work through it.
+
+**Metrics without a loss, and a battery that is empty or nearly so at the end.**
+The metrics stop at the horizon. A battery that empties there raises
+`ups_energy_depleted` and no `load_unserved`. Read `unserved_w` and
+`remaining_ms` in `explanations.end_of_study`, and extend the horizon to see what
+follows. Chapter 9 has an example.
 
 ---
 

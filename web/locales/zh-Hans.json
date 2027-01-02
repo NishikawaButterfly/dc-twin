@@ -120,6 +120,15 @@
   "kpi.redundancy.context": "场景状态，不是认证",
   "kpi.redundancy.explanation": "冗余状态概括本合成场景期间模型中相互独立的供电路径，不构成对实际装置的认证。",
 
+  "study_end.title": "场景结束时的状态",
+  "study_end.served": "按场景结束时的状态，全部负载均能得到供电。",
+  "study_end.unserved": "按场景结束时的状态，需求 {demanded} 中将有 {unserved} 无法得到供电。指标统计到该时刻为止，不计入这部分未供电功率。",
+  "study_end.ups.stored": "{ups}：储存电量 {energy}。",
+  "study_end.ups.empty": "{ups}：储存电量已耗尽。",
+  "study_end.ups.discharging": "{ups}：储存电量 {energy}。正由电池供电，输出功率 {power}，按此功率电池可持续供电 {time}。",
+  "study_end.ups.out": "{ups}：处于故障或维护状态。其储存的 {energy} 电量无法使用。",
+  "study_end.ups.out_empty": "{ups}：处于故障或维护状态，储存电量已耗尽。",
+
   "timeline.kicker": "确定性重放",
   "timeline.title": "时间线位置",
   "timeline.slider.label": "仿真时间线步骤",

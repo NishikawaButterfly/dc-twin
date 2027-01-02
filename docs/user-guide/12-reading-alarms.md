@@ -15,6 +15,12 @@ are *not* raised.
 | `ups_energy_depleted` | critical | a discharging UPS reaches zero | never |
 | `load_unserved` | critical | total unserved power is positive in the first solved state, or later goes from zero to positive | when total unserved returns to zero |
 
+At the horizon, no time follows in which a load could gain or lose service. So
+`load_unserved` is neither raised nor cleared there. The other five behave as at
+any other time. A `component_failed` at the horizon without a `load_unserved`
+does not mean that no load depends on the component: read
+`explanations.end_of_study`, which says what the state at the end would not serve.
+
 Each of the first three ends with the state that its event began. When a failure
 and a maintenance of one component overlap, each has its own alarm, and each
 alarm ends with its own event, as
@@ -207,7 +213,8 @@ specified and continues discharging.
 
 1. Read `unserved_energy_mj` **before** the alarm list.
 2. Count the raises, then walk `transitions[].alarms_cleared` to find what was
-   still active at the horizon.
+   still active at the horizon. An active `load_unserved` there says that the last
+   segment was unserved, and `explanations.end_of_study` says what the run leaves.
 3. Match on `code`, not on `message`.
 4. Treat `ups_energy_depleted` as a fact about a battery, not a fact about
    service. Check the timeline at that timestamp to see whether anything was

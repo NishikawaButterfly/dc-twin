@@ -87,6 +87,11 @@ component:ups-1 min_w=0 max_w=100
 component:ups-2 min_w=100 max_w=200
 ```
 
+The entry speaks of the time that the run covers. When the units begin to share
+their supply at the very end of the run, it is not there, and the power and the
+time that `end_of_study` gives for each unit are still those of one possible
+split.
+
 If the entry is there, do not draw a conclusion about one battery, or about a
 load after a battery has emptied, before you have repeated the run with the IDs
 of the units exchanged. To fix the split instead, open the connections that
@@ -144,6 +149,13 @@ And the engine, run against that snapshot:
 To the millisecond. This is the acceptance-oracle property the whole engine is
 built around: you can check any battery milestone with a calculator, and if the
 engine disagrees, the engine is wrong.
+
+The alarm `load_unserved` is there because the run goes on. When a battery empties
+at the very instant at which the scenario ends, `ups_energy_depleted` is raised
+and `load_unserved` is not: no time is left in which a load could go without
+supply.
+[Chapter 9](09-creating-a-scenario.md#choosing-the-horizon) says where the result
+shows that the battery is empty.
 
 ### Runtime scales exactly inversely with load
 

@@ -71,7 +71,7 @@ A scenario has a positive horizon, a positive output resolution no greater than 
 
 This ordering applies independently of JSON array order. Multiple component events targeting the same component at the same timestamp are rejected as contradictory. So are transfers at the same timestamp of which one opens and another closes the same connection, with `scenario.contradictory_transfers`: the order of the event IDs would decide the outcome.
 
-At each time, the engine applies the battery milestones that fall on it and then the events in the order above. The milestones come in the order low energy, depletion, and then by UPS ID. After all of them, and once, it checks that no transfer switch has two closed inputs, solves the capacity flow and judges service (section 5.5). No time passes between the transitions of one time, so a state between two of them is not solved. This also holds at `0 ms`, where `system.initialized` comes first, and at the horizon.
+At each time, the engine applies the battery milestones that fall on it and then the events in the order above. The milestones come in the order low energy, depletion, and then by UPS ID. After all of them, and once, it checks that no transfer switch has two closed inputs, solves the capacity flow and judges service (section 5.5). No time passes between the transitions of one time, so a state between two of them is not solved. This also holds at `0 ms`, where `system.initialized` comes first. At the horizon the transitions are applied and the inputs of the transfer switches are checked in the same way, but service is not judged, because no interval starts there (section 5.7).
 
 An atomic transfer applies all listed opens and closes as one state transition. The same connection cannot appear in both lists. The event describes a scenario state change; it is not a command to physical equipment.
 
@@ -202,13 +202,49 @@ When demanded energy is zero, the ratio is defined as `1,000,000 ppm`.
 
 ### 5.5 Service alarms
 
-The `load_unserved` alarm reports the modeled service condition rather than any single event. It is evaluated once at each time at which something happens, by comparing total unserved power before the first transition of that time and after the last. It is raised when unserved power moves from zero to positive and cleared when it returns to zero, and the last transition records the change. So the alarm is active exactly while load is unserved, and is never raised and cleared at one time. At `0 ms` the state before is a nominal fully served baseline, so a scenario that is short after its events at `0 ms` must raise the alarm at `0 ms`, with the same code and severity as any later raise. Without events at `0 ms`, its cause is the `system.initialized` transition. One raise covers a condition until it clears; the alarm carries no magnitude and no duration.
+The `load_unserved` alarm reports the modeled service condition rather than any single event. It is evaluated once at each time at which something happens and an interval starts, by comparing total unserved power before the first transition of that time and after the last. It is raised when unserved power moves from zero to positive and cleared when it returns to zero, and the last transition records the change. So the alarm is active exactly while load is unserved, and is never raised and cleared at one time. No interval starts at the horizon, so the alarm is neither raised nor cleared there. At `0 ms` the state before is a nominal fully served baseline, so a scenario that is short after its events at `0 ms` must raise the alarm at `0 ms`, with the same code and severity as any later raise. Without events at `0 ms`, its cause is the `system.initialized` transition. One raise covers a condition until it clears; the alarm carries no magnitude and no duration.
 
 ### 5.6 Traceability and telemetry
 
-Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash, and in `causal_event_ids` every transition of the time that opened it. A segment that only the output resolution opened has the ones of the last time at which something happened. Metric explanations identify formulas, input references, causal event references, and a concise interpretation. The entry `stored_split_not_unique`, described in section 4.2, is present when it applies.
+Every transition records before and after state hashes and alarm changes. Every timeline segment records a state hash, and in `causal_event_ids` every transition of the time that opened it. A segment that only the output resolution opened has the ones of the last time at which something happened. Metric explanations identify formulas, input references, causal event references, and a concise interpretation. The entry `stored_split_not_unique`, described in section 4.2, is present when it applies. The entry `end_of_study`, described in section 5.7, is in every completed result.
 
 Telemetry is a protocol-neutral, SCADA-style point stream deterministically derived from each segment's end state at `time_ms=end_ms`. It is synthetic, carries `quality=synthetic`, and is never evidence that a physical measurement occurred. Version 1 does not implement Modbus registers, packets, polling, device addressing, timestamp uncertainty, or a live SCADA connector.
+
+### 5.7 The end of the study
+
+Timeline segments are half-open, so none starts at the horizon. What falls on that instant is state and not service:
+
+- Battery milestones and events at the horizon are applied and recorded as transitions, with the alarms of components and of batteries: `component_failed`, `maintenance_active`, `generator_start_failed`, `ups_low_energy` and `ups_energy_depleted`. The alarms of components also clear there.
+- `load_unserved` is neither raised nor cleared at the horizon, and no metric counts what happens there. When the last segment is unserved, the alarm stays active, also when the supply returns at the horizon.
+
+Every completed result has the entry `end_of_study` in `explanations`. It describes the state after the last transition at the horizon, which no segment shows. The engine solves that state once for this entry, and nothing else in the result uses the solution.
+
+After the snapshot and the scenario, `input_refs` has one string on the service, and then one string for each UPS of the design, in the order of the IDs:
+
+```text
+end_of_study time_ms=600000 demand_w=1600000 served_w=800000 unserved_w=800000 transitions=1 ups_units=2
+component:ups-a energy_mj=0 in_service=true battery_w=0
+component:ups-b energy_mj=432000000000 in_service=true battery_w=0
+```
+
+This form is fixed: the keys in this order, one space between them, and whole numbers without separators.
+
+| Key | Meaning |
+|---|---|
+| `time_ms` | The horizon |
+| `demand_w`, `served_w`, `unserved_w` | The demand, and the power that the state would serve and would not serve. `served_w + unserved_w = demand_w` |
+| `transitions` | How many transitions the horizon has |
+| `ups_units` | How many UPS units the design has |
+| `energy_mj` | The stored energy of the UPS |
+| `in_service` | `false` when the UPS is failed or in maintenance. It cannot use its energy then |
+| `battery_w` | The power that the state draws from the battery of the UPS |
+| `remaining_ms` | `energy_mj // battery_w`, how long the stored energy lasts at that power. It is there only when `battery_w` is above zero |
+
+The energy of a UPS says nothing of whether it can reach a load: a full UPS behind an open connection has `in_service=true` and `battery_w=0`, and `unserved_w` tells what the loads lack.
+
+When UPS units can share the stored supply in more than one way, `battery_w` and `remaining_ms` are those of one possible split, which the IDs of the units decide (section 4.2). The entry `stored_split_not_unique` speaks of intervals only, so it is absent when the units begin to share their supply at the horizon.
+
+`event_refs` has the transitions at the horizon, in the order in which they were applied. It has at most 1,000, the limit of the result schema, and each ID once; `transitions` has their true number. `summary` says the figures in sentences. It names up to eight UPS units, first those that are empty, out of service or on their battery, and says how many more there are.
 
 ## 6. Canonicalization and replay
 

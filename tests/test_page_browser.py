@@ -29,6 +29,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,8 @@ import uvicorn
 from dc_twin import engine
 from dc_twin.api import app
 from dc_twin.models import EventKind
+from dc_twin.validation import parse_scenario, parse_snapshot
+from tests.helpers import loss_of_utility_a, reference_snapshot_data, status_event
 
 # Set by the CI job that exists to run this module. Without it, a missing browser skips the
 # module. With it, the import fails, because that job must not pass without running anything.
@@ -2793,4 +2796,383 @@ def test_picture_of_the_drawing_and_of_the_open_table_is_taken_for_a_person_to_l
         take_picture(page, ".topology-panel", f"drawing-{code}-1280.png", tmp_path)
         open_table(page)
         take_picture(page, ".topology-panel", f"table-{code}-1280.png", tmp_path)
+        screen.assert_quiet()
+
+
+# --------------------------------------------------------------------------------------------
+# The block on the end of the study, and the last step beside it
+# --------------------------------------------------------------------------------------------
+
+
+STUDY_END = "#study-end"
+HEALTHY = "REF-DC-2N-HEALTHY"
+END_MS = 600_000
+# The look of the block: the class and the symbol, which a screen reader does not read.
+UNSERVED_LOOK = ("status-error", "\u00d7")
+ATTENTION_LOOK = ("status-warning", "!")
+QUIET_LOOK = ("status-success", "\u2713")
+SERVER_LOOK = ("", "\u2014")
+
+STORED_B = ("study_end.ups.stored", {"ups": "ups-b", "energy": "120 kWh"})
+# What the page says for a run of the 2N reference design: the events of the run, the look, the
+# sentence on service and the sentence of each UPS.
+END_OF_A_STUDY: dict[str, tuple[list[dict[str, Any]], tuple[str, str], list[Any]]] = {
+    "empty at the end": (
+        loss_of_utility_a(60_000)["events"],
+        UNSERVED_LOOK,
+        [
+            ("study_end.unserved", {"unserved": "800 kW", "demanded": "1,600 kW"}),
+            ("study_end.ups.empty", {"ups": "ups-a"}),
+            STORED_B,
+        ],
+    ),
+    "one second left": (
+        loss_of_utility_a(61_000)["events"],
+        ATTENTION_LOOK,
+        [
+            ("study_end.served", {}),
+            (
+                "study_end.ups.discharging",
+                {"ups": "ups-a", "energy": "0.22 kWh", "power": "800 kW", "time": "00:01"},
+            ),
+            STORED_B,
+        ],
+    ),
+    "failed while it holds energy": (
+        [status_event(END_MS, "component_failure", "ups-a")],
+        UNSERVED_LOOK,
+        [
+            ("study_end.unserved", {"unserved": "800 kW", "demanded": "1,600 kW"}),
+            ("study_end.ups.out", {"ups": "ups-a", "energy": "120 kWh"}),
+            STORED_B,
+        ],
+    ),
+    "failed when it is empty": (
+        [
+            *loss_of_utility_a(60_000)["events"],
+            status_event(END_MS, "component_failure", "ups-a"),
+        ],
+        UNSERVED_LOOK,
+        [
+            ("study_end.unserved", {"unserved": "800 kW", "demanded": "1,600 kW"}),
+            ("study_end.ups.out_empty", {"ups": "ups-a"}),
+            STORED_B,
+        ],
+    ),
+    "nothing to report": (
+        [],
+        QUIET_LOOK,
+        [
+            ("study_end.served", {}),
+            ("study_end.ups.stored", {"ups": "ups-a", "energy": "120 kWh"}),
+            STORED_B,
+        ],
+    ),
+}
+
+STUDY_END_ON_THE_PAGE = """
+() => {
+  const block = document.querySelector('#study-end');
+  return {
+    title: block.querySelector('h2').textContent,
+    look: [...block.classList].filter((name) => /^status-(?!panel$)/.test(name)).join(' '),
+    symbol: block.querySelector('#study-end-symbol').textContent,
+    symbol_is_silent: block.querySelector('#study-end-symbol').getAttribute('aria-hidden'),
+    service: block.querySelector('#study-end-service').textContent,
+    units: [...block.querySelectorAll('#study-end-units > li')].map((item) => item.textContent),
+  };
+}
+"""
+# Each row of the table of events and alarms: its time, and whether it is still to come.
+ROWS_TO_COME = """
+() => [...document.querySelectorAll('#evidence-body tr')].map((row) => [
+  row.cells[0].textContent, row.classList.contains('is-future'),
+])
+"""
+
+
+@cache
+def study(name: str) -> str:
+    """The result of a run of END_OF_A_STUDY, as the API writes it."""
+    snapshot = parse_snapshot(reference_snapshot_data())
+    data = loss_of_utility_a(0) | {"events": END_OF_A_STUDY[name][0], "resolution_ms": 60_000}
+    return json.dumps(engine.simulate(snapshot, parse_scenario(data, snapshot)))
+
+
+def assert_block_exists(page: Page) -> None:
+    assert page.locator(STUDY_END).count() == 1, "The page has no block on the end of the study."
+
+
+def open_study(screen: Screen, site: str, name: str, code: str = "en") -> Page:
+    """Run a study that is no reference scenario. The page stands at its first step."""
+    page = screen.page
+    answer_with(page, RUNS, json.loads(study(name)))
+    load(screen, f"{site}/?lang={code}")
+    wait_for_language(page, code)
+    run_to_the_first_step(page)
+    return page
+
+
+def as_words(text: str) -> str:
+    """A sentence without the marks of a direction and the separators of a number."""
+    return re.sub(r"[.,\s\u2068\u2069]", "", text)
+
+
+def assert_block_says(page: Page, name: str, words: dict[str, str], *, exact: bool) -> None:
+    _, (look, symbol), sentences_of_the_block = END_OF_A_STUDY[name]
+    expected = []
+    for key, values in sentences_of_the_block:
+        sentence = words[key]
+        for placeholder, value in values.items():
+            sentence = sentence.replace(f"{{{placeholder}}}", value)
+        expected.append(sentence)
+    found = page.evaluate(STUDY_END_ON_THE_PAGE)
+    said = [found["service"], *found["units"]]
+    if exact:
+        assert said == expected, name
+    assert [as_words(text) for text in said] == [as_words(text) for text in expected], name
+    assert found["title"] == words["study_end.title"]
+    assert (found["look"], found["symbol"]) == (look, symbol), name
+    assert found["symbol_is_silent"] == "true"
+
+
+@pytest.mark.parametrize("name", list(END_OF_A_STUDY))
+def test_block_says_what_the_study_leaves(
+    chromium: Browser, site: str, english: dict[str, str], name: str
+) -> None:
+    """It is seen at the first step, as a part of the page with a name, in whole sentences."""
+    with opened(chromium) as screen:
+        page = open_study(screen, site, name)
+        assert_block_exists(page)
+        assert page.is_visible(STUDY_END)
+        assert_block_says(page, name, english, exact=True)
+        region = page.get_by_role("region", name=english["study_end.title"])
+        assert region.count() == 1
+        assert region.get_by_role("listitem").count() == 2
+        # It stands between the cards of the metrics and the timeline.
+        tops = [
+            page.locator(selector).bounding_box()
+            for selector in (".kpi-grid", STUDY_END, ".timeline-panel")
+        ]
+        heights = [box["y"] for box in tops if box is not None]
+        assert len(heights) == 3 and heights == sorted(heights), heights
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_block_is_in_the_language_of_the_page(chromium: Browser, site: str, code: str) -> None:
+    language = sentences(site, code)
+    with opened(chromium) as screen:
+        for name in END_OF_A_STUDY:
+            page = open_study(screen, site, name, code)
+            assert_block_exists(page)
+            assert_block_says(page, name, language, exact=False)
+            assert_no_overflow(page, name)
+        screen.assert_quiet()
+
+
+def test_change_of_language_redraws_the_block(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    spanish = sentences(site, "es")
+    with opened(chromium) as screen:
+        page = open_study(screen, site, "empty at the end")
+        assert_block_exists(page)
+        page.select_option("#language-select", "es")
+        wait_for_language(page, "es")
+        assert_block_says(page, "empty at the end", spanish, exact=False)
+        page.select_option("#language-select", "en")
+        wait_for_language(page, "en")
+        assert_block_says(page, "empty at the end", english, exact=True)
+        screen.assert_quiet()
+
+
+def test_block_of_a_design_without_a_ups_has_the_sentence_on_service_alone(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    result = json.loads(study("nothing to report"))
+    entry = result["explanations"].get("end_of_study", {"input_refs": ["", "", " ups_units=2"]})
+    head = entry["input_refs"][2].replace(" ups_units=2", " ups_units=0")
+    entry["input_refs"] = [*entry["input_refs"][:2], head]
+    with opened(chromium) as screen:
+        page = screen.page
+        answer_with(page, RUNS, result)
+        load(screen, f"{site}/?lang=en")
+        run_to_the_first_step(page)
+        assert_block_exists(page)
+        found = page.evaluate(STUDY_END_ON_THE_PAGE)
+        assert (found["service"], found["units"]) == (english["study_end.served"], [])
+        assert (found["look"], found["symbol"]) == QUIET_LOOK
+        assert page.is_hidden("#study-end-units")
+        screen.assert_quiet()
+
+
+def test_small_figures_are_not_shown_as_nothing(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """1 W that would not be served, and a battery that lasts for less than one second."""
+    result = json.loads(study("one second left"))
+    entry = result["explanations"].get("end_of_study", {"input_refs": ["", "", ""]})
+    entry["input_refs"][2:] = [
+        f"end_of_study time_ms={END_MS} demand_w=1600000 served_w=1599999 unserved_w=1 "
+        "transitions=0 ups_units=2",
+        "component:ups-a energy_mj=79999999 in_service=true battery_w=800000 remaining_ms=99",
+        "component:ups-b energy_mj=71999999 in_service=true battery_w=8000 remaining_ms=8999",
+    ]
+    with opened(chromium) as screen:
+        page = screen.page
+        answer_with(page, RUNS, result)
+        load(screen, f"{site}/?lang=en")
+        run_to_the_first_step(page)
+        assert_block_exists(page)
+        found = page.evaluate(STUDY_END_ON_THE_PAGE)
+        unserved = english["study_end.unserved"].replace("{unserved}", "0.001 kW")
+        assert found["service"] == unserved.replace("{demanded}", "1,600 kW")
+        assert "0.02 kWh" in found["units"][0] and " 0.099 s " in found["units"][0]
+        assert " 00:08 " in found["units"][1]
+        screen.assert_quiet()
+
+
+def test_result_of_an_older_engine_has_no_block(chromium: Browser, site: str) -> None:
+    """A result without the entry hides the block that another result has shown."""
+    older = json.loads(study("empty at the end"))
+    older["explanations"].pop("end_of_study", None)
+    with opened(chromium) as screen:
+        page = open_study(screen, site, "empty at the end")
+        assert_block_exists(page)
+        assert page.is_visible(STUDY_END)
+        page.unroute(RUNS)
+        answer_with(page, RUNS, older)
+        run_to_the_first_step(page)
+        assert page.is_hidden(STUDY_END)
+        assert page.locator("#metric-served").inner_text() == "266.67 kWh"
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", ["en", "ar"])
+def test_entry_that_cannot_be_read_shows_the_sentence_of_the_server(
+    chromium: Browser, site: str, code: str
+) -> None:
+    language = sentences(site, code)
+    result = json.loads(study("empty at the end"))
+    entry = result["explanations"].setdefault("end_of_study", {"input_refs": [""]})
+    entry["input_refs"][-1] += " more=1"
+    entry["summary"] = "A sentence <b id='made-up'>of another engine</b>."
+    with opened(chromium) as screen:
+        page = screen.page
+        answer_with(page, RUNS, result)
+        load(screen, f"{site}/?lang={code}")
+        wait_for_language(page, code)
+        run_to_the_first_step(page)
+        assert_block_exists(page)
+        assert page.is_visible(STUDY_END)
+        found = page.evaluate(STUDY_END_ON_THE_PAGE)
+        assert found["title"] == language["study_end.title"]
+        assert (found["service"], found["units"]) == (entry["summary"], [])
+        assert (found["look"], found["symbol"]) == SERVER_LOOK
+        shown = page.locator("#study-end-service > span")
+        assert (shown.get_attribute("lang"), shown.get_attribute("dir")) == ("en", "auto")
+        assert page.locator("#made-up").count() == 0
+        screen.assert_quiet()
+
+
+def test_nothing_is_still_to_come_at_the_last_step(chromium: Browser, site: str) -> None:
+    """What falls on the end of the study has no step of its own, and the last one reaches it."""
+    with opened(chromium) as screen:
+        page = open_study(screen, site, "empty at the end")
+        steps = len(json.loads(study("empty at the end"))["timeline"])
+        page.evaluate(STAND_AT, steps - 2)
+        rows = page.evaluate(ROWS_TO_COME)
+        at_the_end = [is_to_come for time_text, is_to_come in rows if time_text == "T+10:00"]
+        assert at_the_end and all(at_the_end), rows
+        page.evaluate(STAND_AT, steps - 1)
+        rows = page.evaluate(ROWS_TO_COME)
+        assert [row for row in rows if row[1]] == [], "A row at the end is still to come."
+        screen.assert_quiet()
+
+
+def test_drawing_and_table_show_the_last_step_and_not_what_it_leaves(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """UPS A is empty when the study ends, and supplies from its battery until then."""
+    with opened(chromium) as screen:
+        page = open_study(screen, site, "empty at the end")
+        page.evaluate(STAND_AT, len(json.loads(study("empty at the end"))["timeline"]) - 1)
+        backed = english["code.battery_backed"]
+        box = next(box for box in drawing_of(page)["boxes"] if box["id"] == "ups-a")
+        assert box["lines"] == [[43, backed], [58, "800 kW"]], box
+        open_table(page)
+        row = next(row for row in page.evaluate(COMPONENTS) if row["id"] == "ups-a")
+        assert (row["state"], row["power"]) == (backed, "800 kW"), row
+        assert page.locator("#unserved-now").inner_text() == "0 kW"
+        screen.assert_quiet()
+
+
+def take_picture_of_the_outcome(page: Page, name: str, folder: Path) -> None:
+    """A picture from the heading of the result to the block under the cards of the metrics."""
+    target = (Path(SCREENSHOTS) if SCREENSHOTS else folder) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    ready_for_a_picture(page)
+    first = page.locator("#results .results-heading").bounding_box()
+    last = page.locator(STUDY_END).bounding_box()
+    assert first is not None and last is not None
+    height = last["y"] + last["height"] - first["y"]
+    page.screenshot(path=str(target), full_page=True, clip={**first, "height": height + 12})
+    assert target.stat().st_size > 10_000, name
+
+
+@pytest.mark.parametrize(
+    "name", ["one second left", "failed while it holds energy", "nothing to report"]
+)
+def test_picture_of_the_block_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, name: str, tmp_path: Path
+) -> None:
+    with opened(chromium, viewport=WIDE) as screen:
+        screen.page.emulate_media(reduced_motion="reduce")
+        page = open_study(screen, site, name)
+        assert_block_exists(page)
+        picture = f"study-end-{name.replace(' ', '-')}.png"
+        take_picture_of_the_outcome(page, picture, tmp_path)
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_picture_of_the_block_in_each_language_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, code: str, tmp_path: Path
+) -> None:
+    """The study that ends as a battery empties. In English its table of events is taken too."""
+    with opened(chromium, viewport=WIDE) as screen:
+        screen.page.emulate_media(reduced_motion="reduce")
+        page = open_study(screen, site, "empty at the end", code)
+        assert_block_exists(page)
+        take_picture_of_the_outcome(page, f"study-end-{code}-1280.png", tmp_path)
+        if code == "en":
+            steps = len(json.loads(study("empty at the end"))["timeline"])
+            page.evaluate(STAND_AT, steps - 1)
+            take_picture(page, ".evidence-panel", "study-end-events.png", tmp_path)
+        screen.assert_quiet()
+
+
+def test_picture_of_the_block_on_a_narrow_screen_is_taken_for_a_person_to_look_at(
+    chromium: Browser, site: str, tmp_path: Path
+) -> None:
+    with opened(chromium, viewport=NARROW) as screen:
+        screen.page.emulate_media(reduced_motion="reduce")
+        page = open_study(screen, site, "empty at the end")
+        assert_block_exists(page)
+        assert_no_overflow(page, "a narrow screen")
+        take_picture_of_the_outcome(page, "study-end-375.png", tmp_path)
+        screen.assert_quiet()
+
+
+def test_reference_scenario_without_a_loss_has_the_quiet_look(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """The result of the server itself, and not one that the test computes."""
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page, HEALTHY)
+        assert_block_exists(page)
+        assert_block_says(page, "nothing to report", english, exact=True)
         screen.assert_quiet()
