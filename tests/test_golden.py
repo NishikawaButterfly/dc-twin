@@ -26,6 +26,11 @@ CORPUS = "examples/synthetic/expected/golden-computations.json"
 GUIDE = "docs/user-guide/15-determinism-and-replay.md"
 LEGACY = "tests/fixtures/legacy"
 ENDS_EMPTY = "tests/fixtures/end-of-study/battery-empties-at-the-end.scenario.json"
+# Two runs whose battery would reach its threshold between two milliseconds, and does not.
+NEVER_LOW = (
+    "tests/fixtures/battery-threshold/study-ends-before-the-threshold.scenario.json",
+    "tests/fixtures/battery-threshold/supply-returns-before-the-threshold.scenario.json",
+)
 # The files of the made-up repository that the tests of the script run it on.
 SNAPSHOT = "examples/small.snapshot.json"
 SCENARIO = "tests/fixtures/small.scenario.json"
@@ -109,6 +114,14 @@ class GoldenTests(unittest.TestCase):
             (last["time_ms"], last["event_kind"]),
             (result["scenario"]["horizon_ms"], "ups_depleted"),
         )
+
+    def test_corpus_has_the_runs_that_never_reach_a_threshold(self) -> None:
+        # The engine stopped both before #179, and no other pinned run shows that.
+        corpus = json.loads((ROOT / CORPUS).read_text(encoding="utf-8"))["computations"]
+        for name in NEVER_LOW:
+            with self.subTest(name):
+                self.assertIn(name, corpus)
+                self.assertIn("content_hash", corpus[name])
 
     def test_guide_says_what_another_engine_version_means(self) -> None:
         text = (ROOT / GUIDE).read_text(encoding="utf-8")
