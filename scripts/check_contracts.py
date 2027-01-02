@@ -200,11 +200,11 @@ def main() -> int:
     except Exception as exc:
         failures.append(f"Reference contract validation failed: {exc}")
     failures.extend(validate_documents(documents))
-    web_script = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     failures.extend(
-        f"Unsafe web sink matched: {pattern}"
+        f"Unsafe web sink matched in web/{path.name}: {pattern}"
+        for path in sorted((ROOT / "web").glob("*.js"))
         for pattern in (r"\.innerHTML\b", r"\beval\s*\(", r"new\s+Function\s*\(")
-        if re.search(pattern, web_script)
+        if re.search(pattern, path.read_text(encoding="utf-8"))
     )
     if failures:
         sys.stderr.write("Contract checks failed:\n- " + "\n- ".join(failures) + "\n")
