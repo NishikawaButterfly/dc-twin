@@ -16,6 +16,8 @@ const KEY = /^[a-z][a-z0-9_]*(\.[A-Za-z0-9_-]+)+(#[a-z]+)?$/;
 const PLACEHOLDER = /\{([A-Za-z][A-Za-z0-9]*)\}/g;
 // The forms in which a language can write the number as a word, and so leave {count} out.
 const COUNT_AS_WORD = ["zero", "one", "two"];
+// The abbreviation UPS written as a word. An ID such as ups-a does not match.
+const UPS_AS_A_WORD = /\bUps\b/;
 
 function read(code) {
   return JSON.parse(readFileSync(new URL(`${code}.json`, LOCALES), "utf8"));
@@ -142,7 +144,17 @@ for (const code of ["es", "fr"]) {
   });
 }
 
-test("the English text of a code is the code in words, as the page wrote it before", () => {
+test("en: no sentence writes the abbreviation UPS as a word", () => {
+  for (const right of ["UPS depleted", "The battery of ups-a is empty", "Upstream"]) {
+    assert.doesNotMatch(right, UPS_AS_A_WORD);
+  }
+  const wrong = Object.entries(read("en"))
+    .filter(([, value]) => UPS_AS_A_WORD.test(value))
+    .map(([key]) => key);
+  assert.deepEqual(wrong, []);
+});
+
+test("the English text of a code is the code in words, with UPS in capitals", () => {
   const english = read("en");
   const names = { two_n: "2N", n_plus_one: "N+1", n: "N" };
   const codes = Object.keys(english).filter((key) => key.startsWith("code."));
@@ -151,7 +163,7 @@ test("the English text of a code is the code in words, as the page wrote it befo
     const code = key.slice("code.".length);
     const spaced = code.replace(/[_-]+/g, " ");
     const words = names[code] ?? `${spaced.charAt(0).toUpperCase()}${spaced.slice(1)}`;
-    assert.equal(english[key], words, key);
+    assert.equal(english[key], words.replace(UPS_AS_A_WORD, "UPS"), key);
   }
 });
 
