@@ -48,6 +48,7 @@ The page can be read in English, Spanish, simplified Chinese, Arabic, German, Hi
 | `locales/en.json` | Every sentence of the page, under a name that says where it is used, as `run.button`. The other languages are translated from it. |
 | `locales/<code>.json` | The same entries in one other language: `es`, `zh-Hans`, `ar`, `de`, `hi`, `th`, `pl`, `fr`, `ru` and `ja`. |
 | `i18n.js` | The language logic, which needs no document: the list of the languages, the choice among them, placeholders, plural forms and numbers. The page and the Node tests load the same module. |
+| `topology.js` | The state of each component and of each connection of a design at one step of a result, which needs no document. It gives data and names of entries, and no text. The Node tests load it, and the page does not yet. |
 | `app.js` | The page. It loads `i18n.js` as a module and fetches the language files from its own origin. |
 
 `index.html` holds no sentence. An element names the entry of its text in `data-i18n`, and the entry of an attribute in `data-i18n-attr`, as `aria-label:timeline.slider.label`. An entry is text, without markup, and the page writes it with `textContent` or as an attribute. A value that changes is a placeholder such as `{count}`. A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`: the forms that `Intl.PluralRules` names for the language, which are six for Arabic, four for Polish and Russian, three for Spanish and French, and one for Chinese, Thai and Japanese.

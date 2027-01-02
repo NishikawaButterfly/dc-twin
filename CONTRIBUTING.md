@@ -31,6 +31,7 @@ mypy src
 python scripts/check_contracts.py
 python scripts/check_docs.py
 python scripts/update_golden.py --check
+python scripts/update_topology_cases.py --check
 pytest --cov=dc_twin --cov-branch --cov-report=term-missing
 python -m build
 twine check dist\*
@@ -38,6 +39,7 @@ python scripts/check_versions.py dist\*.whl
 pip-audit
 node --check web/app.js
 node --check web/i18n.js
+node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```
 
@@ -53,13 +55,19 @@ Every sentence of the page is in `web/locales/en.json`, under a name that says w
 
 A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese, Thai and Japanese, three for Spanish and French, four for Polish and Russian, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
 
-The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, and compares each language file with the English one. The tests that open the page in Chromium are left out of `pytest`. To run them:
+The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, compares each language file with the English one, and compares the state that `web/topology.js` gives each component with the one that the engine had. The tests that open the page in Chromium are left out of `pytest`. To run them:
 
 ```powershell
 uv sync --all-extras --group browser
 uv run playwright install chromium
 uv run pytest -m browser
 ```
+
+## The state of a component in the page
+
+`web/topology.js` gives the state of each component at a step, from a design and a result. It repeats a small part of the rules of the engine: what a failure, a maintenance and the start of a generator do. `tests/web/topology-cases.json` has what the engine gives at the steps of some runs and the state that it had there, and the Node tests compare the module with it. `python scripts/update_topology_cases.py` writes that file from the engine, and a test fails when it is not what the engine gives.
+
+When the engine or one of those runs changes on purpose, write the file again and run the Node tests. When they fail, correct the module, and not the file. The cases have to hold each kind of event: add a run to the script for a new one.
 
 ## Contracts and compatibility
 
@@ -115,6 +123,7 @@ The engine version says what can differ between results for the same inputs. [AD
 1. When the content of a run moved, set the next `-dev.N` of a MAJOR version in `src/dc_twin/version.py`, such as `2.0.0-dev.2` after `2.0.0-dev.1`, or `3.0.0-dev.1` after `2.4.0`. When a run that stopped now gives a result and no content moved, a MINOR version is enough. When only inputs moved, leave the version.
 2. Run `python scripts/update_golden.py`. It writes nothing when the version does not allow what moved.
 3. Name the runs whose content moved, and the reason, under "Changed results" in `CHANGELOG.md`.
+4. Run `python scripts/update_topology_cases.py` and the Node tests, as [described above](#the-state-of-a-component-in-the-page): the page repeats a small part of the rules of the engine.
 
 Change inputs and the engine in separate commits: when the inputs of a run move, the script cannot tell what the engine changed. When a change of the engine moves no pinned run, add a scenario that it moves.
 

@@ -941,6 +941,21 @@ class SchemaTests(unittest.TestCase):
         )
 
     @needs_jsonschema
+    def test_check_contracts_finds_an_unsafe_sink_in_any_script_of_the_page(self) -> None:
+        status, output, errors = self.run_checker(
+            {"web/topology.js": b"box.innerHTML = label;\n", "web/app.js": b"eval(text);\n"}
+        )
+        self.assertEqual((status, output), (1, ""))
+        self.assertEqual(
+            errors.splitlines(),
+            [
+                "Contract checks failed:",
+                r"- Unsafe web sink matched in web/app.js: \beval\s*\(",
+                r"- Unsafe web sink matched in web/topology.js: \.innerHTML\b",
+            ],
+        )
+
+    @needs_jsonschema
     def test_check_contracts_validates_documents_when_a_reference_run_fails(self) -> None:
         result = edited(minimal_result(), (("telemetry", 0, "unit"), "kW"))
         with mock.patch("dc_twin.engine.simulate", side_effect=RuntimeError("made up")):

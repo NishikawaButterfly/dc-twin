@@ -78,10 +78,12 @@ python scripts/check_contracts.py
 python scripts/check_reference_results.py
 python -m unittest discover -s tests -v
 node --check web/app.js
+node --check web/i18n.js
+node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```
 
-The last command needs Node 22 or newer. It runs the language logic of the page and compares each language file with the English one.
+The last command needs Node 22 or newer. It runs the language logic of the page, compares each language file with the English one, and compares the state that `web/topology.js` gives each component with the one that the engine had.
 
 CI additionally opens the page in Chromium in each of its languages, and runs Ruff, strict mypy, branch-coverage gates on the calculation kernel, Linux and Windows test jobs, PostgreSQL migration and persistence tests, a build of the package that is installed in an empty environment and used there, dependency audit, CodeQL, dependency review, and a Compose smoke test against the hardened stack.
 
