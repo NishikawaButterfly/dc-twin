@@ -63,6 +63,9 @@ LANGUAGES = {
     "hi": ("हिन्दी", "ltr"),
     "th": ("ไทย", "ltr"),
     "pl": ("Polski", "ltr"),
+    "fr": ("Français", "ltr"),
+    "ru": ("Русский", "ltr"),
+    "ja": ("日本語", "ltr"),
 }
 CODES = list(LANGUAGES)
 STORAGE_KEY = "dc-twin.lang"
@@ -582,12 +585,24 @@ def test_address_wins_over_the_stored_choice(chromium: Browser, site: str, code:
         screen.assert_quiet()
 
 
+# A language of a browser that is not the code of the page: a region, or another way to write it.
+BROWSER_LOCALES = {
+    "zh-Hans": "zh-CN",
+    "en": "en-GB",
+    "es": "es-MX",
+    "pl": "pl-PL",
+    "fr": "fr-CA",
+    "ru": "ru-RU",
+    "ja": "ja-JP",
+}
+
+
 @pytest.mark.parametrize("code", CODES)
 def test_language_of_the_browser_is_used_when_nothing_else_is_chosen(
     chromium: Browser, site: str, code: str
 ) -> None:
     sentences(site, code)
-    locale = {"zh-Hans": "zh-CN", "en": "en-GB", "es": "es-MX", "pl": "pl-PL"}.get(code, code)
+    locale = BROWSER_LOCALES.get(code, code)
     with opened(chromium, locale=locale) as screen:
         load(screen, f"{site}/")
         assert screen.page.evaluate("document.documentElement.lang") == code
@@ -888,7 +903,7 @@ def test_english_file_that_cannot_be_read_is_said_in_plain_words_and_a_reload_re
         assert_only_the_failed_request_is_reported(screen)
 
 
-def test_selector_is_in_the_header_and_lists_the_eight_languages(
+def test_selector_is_in_the_header_and_lists_the_eleven_languages(
     chromium: Browser, site: str, english: dict[str, str]
 ) -> None:
     with opened(chromium) as screen:
@@ -900,7 +915,11 @@ def test_selector_is_in_the_header_and_lists_the_eight_languages(
             for option in options.all()
         ]
         assert listed == [(code, name, code) for code, (name, _) in LANGUAGES.items()]
-        assert listed[-1] == ("pl", "Polski", "pl")
+        assert listed[-3:] == [
+            ("fr", "Français", "fr"),
+            ("ru", "Русский", "ru"),
+            ("ja", "日本語", "ja"),
+        ]
         label = page.locator('header label[for="language-select"]')
         assert label.is_visible()
         assert label.inner_text().strip() == english["language.label"]
@@ -995,7 +1014,7 @@ def test_page_in_english_is_laid_out_as_before(chromium: Browser, site: str) -> 
         screen.assert_quiet()
 
 
-@pytest.mark.parametrize("code", ["ar", "hi", "th", "zh-Hans"])
+@pytest.mark.parametrize("code", ["ar", "hi", "th", "zh-Hans", "ja"])
 def test_script_that_is_not_latin_has_no_capitals_and_no_letter_spacing(
     chromium: Browser, site: str, english: dict[str, str], code: str
 ) -> None:
@@ -1008,9 +1027,49 @@ def test_script_that_is_not_latin_has_no_capitals_and_no_letter_spacing(
             assert style["transform"] == "none", selector
             assert style["spacing"] == 0, selector
             assert style["italic"] == "normal", selector
-        if code != "zh-Hans":
+        if code not in ("zh-Hans", "ja"):
             for selector in ("h1", "h2", ".hero-copy", ".button", ".state-badge", ".kpi-value"):
                 assert page.evaluate(STYLE, selector)["leading"] >= 1.59, selector
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize(
+    ("code", "own", "foreign"),
+    [("ja", "Noto Sans JP", "Noto Sans SC"), ("zh-Hans", "Noto Sans SC", "Noto Sans JP")],
+)
+def test_japanese_and_chinese_pages_ask_for_fonts_of_their_own_letter_shapes(
+    chromium: Browser, site: str, code: str, own: str, foreign: str
+) -> None:
+    sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        for selector in ("body", "h1", ".button"):
+            fonts = page.evaluate(
+                "(selector) => getComputedStyle(document.querySelector(selector)).fontFamily",
+                selector,
+            )
+            assert own in fonts, (selector, fonts)
+            assert foreign not in fonts, (selector, fonts)
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", ["fr", "ru"])
+def test_language_in_letters_with_capitals_keeps_the_labels_of_english(
+    chromium: Browser, site: str, code: str
+) -> None:
+    sentences(site, code)
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        kicker = page.evaluate(STYLE, ".section-kicker")
+        assert kicker["transform"] == "uppercase"
+        assert kicker["spacing"] > 0
+        assert kicker["italic"] == "normal"
+        assert abs(page.evaluate(STYLE, "h1")["leading"] - 1.08) < 0.01
+        assert abs(page.evaluate(STYLE, ".hero-copy")["leading"] - 1.5) < 0.01
         screen.assert_quiet()
 
 
@@ -1105,12 +1164,17 @@ def test_symbol_and_name_of_a_box_of_the_drawing_do_not_meet(
 
 
 # A share of the scenario as each language writes it: German and Spanish put a space that does
-# not break before the sign, and English none. Polish has a decimal comma and no space.
+# not break before the sign, and English none. Polish has a decimal comma and no space. French
+# and Russian have a decimal comma and a space that does not break, which can be the narrow one.
+# Japanese writes it as English does.
 PERCENTAGES = {
     "de": r"[0-9]+(,[0-9]+)?\u00a0%",
     "en": r"[0-9]+(\.[0-9]+)?%",
     "es": r"[0-9]+(,[0-9]+)?\u00a0%",
     "pl": r"[0-9]+(,[0-9]+)?%",
+    "fr": r"[0-9]+(,[0-9]+)?[\u00a0\u202f]%",
+    "ru": r"[0-9]+(,[0-9]+)?[\u00a0\u202f]%",
+    "ja": r"[0-9]+(\.[0-9]+)?%",
 }
 
 

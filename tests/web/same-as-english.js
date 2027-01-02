@@ -26,4 +26,7 @@ export const SAME_AS_ENGLISH = {
     "evidence.component.system",
     "ups.minimum",
   ],
+  fr: [],
+  ru: [],
+  ja: [],
 };
