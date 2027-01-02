@@ -25,6 +25,7 @@ UPDATE = "scripts/update_golden.py"
 CORPUS = "examples/synthetic/expected/golden-computations.json"
 GUIDE = "docs/user-guide/15-determinism-and-replay.md"
 LEGACY = "tests/fixtures/legacy"
+ENDS_EMPTY = "tests/fixtures/end-of-study/battery-empties-at-the-end.scenario.json"
 # The files of the made-up repository that the tests of the script run it on.
 SNAPSHOT = "examples/small.snapshot.json"
 SCENARIO = "tests/fixtures/small.scenario.json"
@@ -96,6 +97,18 @@ class GoldenTests(unittest.TestCase):
         content_hash = corpus[f"{LEGACY}/feed-loss.scenario.json"]["content_hash"]
         self.assertNotEqual(sha256_json(before), sha256_json(after))
         self.assertNotEqual(sha256_json(before), content_hash)
+
+    def test_corpus_has_a_run_that_ends_as_a_battery_empties(self) -> None:
+        # Service is not judged at the end of a study, and no other run has anything there.
+        corpus = json.loads((ROOT / CORPUS).read_text(encoding="utf-8"))["computations"]
+        self.assertIn(ENDS_EMPTY, corpus)
+        snapshot = parse_snapshot(load_path_strict(ROOT / corpus[ENDS_EMPTY]["snapshot"]))
+        result = simulate(snapshot, parse_scenario(load_path_strict(ROOT / ENDS_EMPTY), snapshot))
+        last = result["transitions"][-1]
+        self.assertEqual(
+            (last["time_ms"], last["event_kind"]),
+            (result["scenario"]["horizon_ms"], "ups_depleted"),
+        )
 
     def test_guide_says_what_another_engine_version_means(self) -> None:
         text = (ROOT / GUIDE).read_text(encoding="utf-8")

@@ -16,6 +16,7 @@ from tests.helpers import (
     active_alarms,
     best_assignment,
     generator_snapshot_data,
+    loss_of_utility_a,
     minimal_scenario_data,
     minimal_snapshot_data,
     network_data,
@@ -761,7 +762,7 @@ class InstantTests(unittest.TestCase):
 
         self.assertEqual(
             self.happened(result, 1_000),
-            (["ups_depleted"] * 2, ["ups_energy_depleted"] * 2 + ["load_unserved"]),
+            (["ups_depleted"] * 2, ["ups_energy_depleted"] * 2),
         )
 
     def test_transfer_can_be_written_as_two_of_the_same_time(self) -> None:
@@ -821,6 +822,8 @@ class InstantTests(unittest.TestCase):
                 applied = {item["event_id"] for item in result["transitions"]}
                 self.assertLessEqual({event["id"] for event in events}, applied)
                 unserved = {item["start_ms"]: item["unserved_w"] for item in result["timeline"]}
+                # No step starts at the end of the study, which leaves the alarm as it was.
+                unserved[1_000] = result["timeline"][-1]["unserved_w"]
                 for time_ms, active in active_alarms(result).items():
                     changes = [
                         alarm_id
@@ -830,10 +833,334 @@ class InstantTests(unittest.TestCase):
                         if alarm_id.endswith("load-unserved")
                     ]
                     self.assertLessEqual(len(changes), 1)
-                    if time_ms in unserved:
-                        self.assertEqual(
-                            ("load_unserved", None) in active, unserved[time_ms] > 0, time_ms
-                        )
+                    self.assertEqual(
+                        ("load_unserved", None) in active, unserved[time_ms] > 0, time_ms
+                    )
+                raised = [
+                    alarm["time_ms"]
+                    for alarm in result["alarms"]
+                    if alarm["code"] == "load_unserved"
+                ]
+                started = {item["start_ms"] for item in result["timeline"] if item["unserved_w"]}
+                self.assertLessEqual(set(raised), started)
+                self.assertEqual(len(raised), result["metrics"]["interruption_count"])
+
+
+def _refs(
+    *units: str, served_w: int, unserved_w: int = 0, transitions: int = 0, time_ms: int = 1_000
+) -> list[str]:
+    """Write what the entry on the end of a study has after the names of its two inputs."""
+    return [
+        f"end_of_study time_ms={time_ms} demand_w={served_w + unserved_w} served_w={served_w} "
+        f"unserved_w={unserved_w} transitions={transitions} ups_units={len(units)}",
+        *(f"component:{unit}" for unit in units),
+    ]
+
+
+def _with_battery(**fields: Any) -> dict[str, Any]:
+    """Build the minimal design with a UPS of 72,000 mJ in the place of its bus."""
+    data = minimal_snapshot_data()
+    data["components"][1] |= _BATTERY | {"usable_energy_mj": 72_000} | fields
+    return data
+
+
+class EndOfStudyTests(unittest.TestCase):
+    """What falls on the end of a study is recorded as state, and service is not judged there."""
+
+    def run_reference(self, *events: dict[str, Any], **fields: Any) -> dict[str, Any]:
+        snapshot = parse_snapshot(reference_snapshot_data())
+        data = reference_scenario_data("healthy.scenario.json") | {"resolution_ms": 60_000}
+        data |= {"events": [*events]} | fields
+        return simulate(snapshot, parse_scenario(data, snapshot))
+
+    def run_minimal(self, data: dict[str, Any], *events: dict[str, Any]) -> dict[str, Any]:
+        snapshot = parse_snapshot(data)
+        return simulate(snapshot, parse_scenario(minimal_scenario_data(events=[*events]), snapshot))
+
+    def entry(self, result: dict[str, Any]) -> dict[str, Any]:
+        self.assertIn("end_of_study", result["explanations"])
+        entry: dict[str, Any] = result["explanations"]["end_of_study"]
+        others = result["explanations"]["unserved_energy_mj"]["input_refs"]
+        self.assertEqual(entry["input_refs"][:2], others)
+        return entry
+
+    def alarms_at_the_end(self, result: dict[str, Any]) -> list[tuple[str, str | None]]:
+        horizon_ms = result["scenario"]["horizon_ms"]
+        return [
+            (alarm["code"], alarm["component_id"])
+            for alarm in result["alarms"]
+            if alarm["time_ms"] == horizon_ms
+        ]
+
+    def test_battery_that_empties_at_the_end_raises_no_service_alarm(self) -> None:
+        expected = {
+            59_000: (800_000_000, 1, 1_000, "partial_service", 599_000),
+            60_000: (0, 0, 0, "single_path", None),
+            61_000: (0, 0, 0, "single_path", None),
+        }
+        for failed_ms, (*metrics, raised_ms) in expected.items():
+            with self.subTest(failed_ms=failed_ms):
+                result = self.run_reference(*loss_of_utility_a(failed_ms)["events"])
+                names = ("unserved_energy_mj", "interruption_count", "interruption_duration_ms")
+                self.assertEqual(
+                    [result["metrics"][name] for name in (*names, "modeled_redundancy_state")],
+                    metrics,
+                )
+                raised = {alarm["code"]: alarm["time_ms"] for alarm in result["alarms"]}
+                self.assertEqual(raised.get("load_unserved"), raised_ms)
+                self.assertEqual(
+                    raised.get("ups_energy_depleted"),
+                    None if failed_ms == 61_000 else failed_ms + 540_000,
+                )
+
+    def test_loss_at_the_end_raises_the_alarm_of_the_equipment_alone(self) -> None:
+        end = 600_000
+
+        def step(load: str, time_ms: int, demand_w: int) -> dict[str, Any]:
+            return {"id": f"{load}-{time_ms}", "time_ms": time_ms, "kind": "load_step"} | {
+                "component_id": load,
+                "demand_w": demand_w,
+            }
+
+        runs: dict[str, tuple[list[dict[str, Any]], list[tuple[str, str]], int]] = {
+            "failure": (
+                [status_event(end, "component_failure", "pdu-a")],
+                [("component_failed", "pdu-a")],
+                800_000,
+            ),
+            "maintenance": (
+                [status_event(end, "maintenance_start", "pdu-a")],
+                [("maintenance_active", "pdu-a")],
+                800_000,
+            ),
+            "transfer": ([_transfer("open", end, ["pdu-a-to-load-1-normal"], [])], [], 400_000),
+            # PDU B alone carries half of each load.
+            "load step": (
+                [
+                    step("it-load-1", 0, 400_000),
+                    step("it-load-2", 0, 400_000),
+                    status_event(300_000, "component_failure", "pdu-a"),
+                    step("it-load-1", end, 800_000),
+                ],
+                [],
+                400_000,
+            ),
+        }
+        for name, (events, alarms, unserved_w) in runs.items():
+            with self.subTest(name):
+                result = self.run_reference(*events)
+                self.assertEqual(self.alarms_at_the_end(result), alarms)
+                self.assertEqual(result["metrics"]["unserved_energy_mj"], 0)
+                self.assertEqual(result["metrics"]["interruption_count"], 0)
+                self.assertEqual(result["transitions"][-1]["event_id"], events[-1]["id"])
+                self.assertIn(f" unserved_w={unserved_w} ", self.entry(result)["input_refs"][2])
+
+    def test_supply_that_returns_at_the_end_leaves_the_service_alarm_active(self) -> None:
+        for begins, ends, code in (
+            ("component_failure", "component_restore", "component_failed"),
+            ("maintenance_start", "maintenance_end", "maintenance_active"),
+        ):
+            with self.subTest(ends):
+                result = self.run_reference(
+                    status_event(300_000, begins, "pdu-a"), status_event(600_000, ends, "pdu-a")
+                )
+                active = active_alarms(result)
+                self.assertCountEqual(active[300_000], [(code, "pdu-a"), ("load_unserved", None)])
+                self.assertEqual(active[600_000], [("load_unserved", None)])
+                self.assertEqual(result["metrics"]["interruption_duration_ms"], 300_000)
+                self.assertEqual(result["timeline"][-1]["unserved_w"], 800_000)
+                self.assertIn(" unserved_w=0 ", self.entry(result)["input_refs"][2])
+
+    def test_entry_has_the_state_that_the_study_leaves_in_a_fixed_form(self) -> None:
+        full = "ups-b energy_mj=432000000000 in_service=true battery_w=0"
+        for failed_ms, unit, figures in (
+            (
+                59_000,
+                "ups-a energy_mj=0 in_service=true battery_w=0",
+                {"served_w": 800_000, "unserved_w": 800_000},
+            ),
+            (
+                60_000,
+                "ups-a energy_mj=0 in_service=true battery_w=0",
+                {"served_w": 800_000, "unserved_w": 800_000, "transitions": 1},
+            ),
+            (
+                61_000,
+                "ups-a energy_mj=800000000 in_service=true battery_w=800000 remaining_ms=1000",
+                {"served_w": 1_600_000},
+            ),
+        ):
+            with self.subTest(failed_ms=failed_ms):
+                result = self.run_reference(*loss_of_utility_a(failed_ms)["events"])
+                entry = self.entry(result)
+                self.assertEqual(
+                    entry["input_refs"][2:], _refs(unit, full, time_ms=600_000, **figures)
+                )
+                self.assertEqual(
+                    entry["event_refs"],
+                    ["system.ups_depleted.ups-a.600000"] if failed_ms == 60_000 else [],
+                )
+
+    def test_entry_is_of_the_state_after_every_transition_at_the_end(self) -> None:
+        full = "energy_mj=432000000000 in_service=true battery_w=0"
+        result = self.run_reference(status_event(600_000, "component_failure", "pdu-a"))
+        entry = self.entry(result)
+        self.assertEqual(
+            entry["input_refs"][2:],
+            _refs(
+                f"ups-a {full}",
+                f"ups-b {full}",
+                served_w=800_000,
+                unserved_w=800_000,
+                transitions=1,
+                time_ms=600_000,
+            ),
+        )
+        self.assertEqual(entry["event_refs"], ["component_failure-600000"])
+
+        restored = self.run_minimal(
+            _with_battery(),
+            status_event(100, "component_failure", "source"),
+            status_event(1_000, "component_restore", "source"),
+        )
+        entry = self.entry(restored)
+        self.assertEqual(
+            entry["input_refs"][2:],
+            _refs("bus energy_mj=0 in_service=true battery_w=0", served_w=80, transitions=2),
+        )
+        self.assertEqual(
+            entry["event_refs"], ["system.ups_depleted.bus.1000", "component_restore-1000"]
+        )
+
+    def test_judgement_of_the_end_leaves_the_last_step_and_the_metrics_as_they_were(self) -> None:
+        # The same run of a longer study has the same steps until the end of the shorter one.
+        loss = status_event(300_000, "component_failure", "pdu-a")
+        for events in (loss_of_utility_a(60_000)["events"], [loss]):
+            with self.subTest(events=events):
+                short = self.run_reference(*events)
+                long = self.run_reference(*events, horizon_ms=660_000)
+                steps = len(short["timeline"])
+                self.assertEqual(short["timeline"], long["timeline"][:steps])
+
+    def test_transfer_that_would_parallel_two_inputs_at_the_end_stops_the_run(self) -> None:
+        events = [_transfer("parallel", 600_000, [], ["generator-a-to-ats-a"])]
+        with self.assertRaises(TopologyError) as raised:
+            self.run_reference(*events)
+        self.assertEqual(raised.exception.code, "topology.parallel_sources")
+
+    def test_entry_says_which_stored_energy_cannot_be_used(self) -> None:
+        for name, data, event, unit, figures in (
+            (
+                "failed",
+                _with_battery(),
+                status_event(400, "component_failure", "bus"),
+                "bus energy_mj=72000 in_service=false battery_w=0",
+                {"served_w": 0, "unserved_w": 80},
+            ),
+            (
+                "maintenance at the end",
+                _with_battery(),
+                status_event(1_000, "maintenance_start", "bus"),
+                "bus energy_mj=72000 in_service=false battery_w=0",
+                {"served_w": 0, "unserved_w": 80, "transitions": 1},
+            ),
+            (
+                "cut off from its load",
+                _with_battery(),
+                _transfer("open", 500, ["bus-load"], []),
+                "bus energy_mj=72000 in_service=true battery_w=0",
+                {"served_w": 0, "unserved_w": 80},
+            ),
+            (
+                "supplies from its battery at the end alone",
+                _with_battery(usable_energy_mj=8_050),
+                status_event(1_000, "component_failure", "source"),
+                "bus energy_mj=8050 in_service=true battery_w=80 remaining_ms=100",
+                {"served_w": 80, "transitions": 1},
+            ),
+        ):
+            with self.subTest(name):
+                result = self.run_minimal(data, event)
+                self.assertEqual(
+                    self.entry(result)["input_refs"][2:],
+                    _refs(unit, **figures),  # type: ignore[arg-type]
+                )
+
+    def test_entry_of_a_design_without_a_ups_has_the_service_alone(self) -> None:
+        entry = self.entry(self.run_minimal(minimal_snapshot_data()))
+        self.assertEqual(entry["input_refs"][2:], _refs(served_w=80))
+        self.assertEqual(entry["event_refs"], [])
+        self.assertEqual(
+            entry["summary"],
+            "At 1000 ms, the end of the study, the state that it leaves serves the whole demand "
+            "of 80 W. The design has no UPS.",
+        )
+
+    def test_entry_says_its_figures_in_sentences(self) -> None:
+        unserved = (
+            "At 600000 ms, the end of the study, the state that it leaves would not serve "
+            "800000 W of 1600000 W. The metrics stop at this time and do not count it. "
+        )
+        served = (
+            "At 600000 ms, the end of the study, the state that it leaves serves the whole demand "
+            "of 1600000 W. "
+        )
+        full = "ups-b holds 432000000000 mJ."
+        end = 600_000
+        for events, summary in (
+            ([], f"{served}ups-a holds 432000000000 mJ. {full}"),
+            (
+                loss_of_utility_a(60_000)["events"],
+                f"{unserved}ups-a has no stored energy left. {full}",
+            ),
+            (
+                loss_of_utility_a(61_000)["events"],
+                f"{served}ups-a holds 800000000 mJ and supplies 800000 W from its battery, which "
+                f"lasts 1000 ms at that power. {full}",
+            ),
+            (
+                [status_event(end, "maintenance_start", "ups-a")],
+                f"{unserved}ups-a is out of service and cannot use the 432000000000 mJ that it "
+                f"holds. {full}",
+            ),
+            (
+                [
+                    *loss_of_utility_a(60_000)["events"],
+                    status_event(end, "component_failure", "ups-a"),
+                ],
+                f"{unserved}ups-a is out of service and has no stored energy left. {full}",
+            ),
+        ):
+            with self.subTest(events=events):
+                self.assertEqual(self.entry(self.run_reference(*events))["summary"], summary)
+        idle = {"id": "off", "time_ms": 0, "kind": "load_step", "component_id": "load"}
+        result = self.run_minimal(minimal_snapshot_data(), idle | {"demand_w": 0})
+        self.assertEqual(
+            self.entry(result)["summary"],
+            "At 1000 ms, the end of the study, the state that it leaves has no demand. "
+            "The design has no UPS.",
+        )
+
+    def test_summary_names_first_the_units_that_need_attention_and_counts_the_others(self) -> None:
+        for extra, rest in (
+            (8, " 1 more UPS unit is in input_refs."),
+            (9, " 2 more UPS units are in input_refs."),
+        ):
+            names = [f"ups-{number}" for number in range(extra + 1)]
+            data = network_data(
+                [*((name, "ups", 100) for name in names), ("load", "load", 100)],
+                [(name, "load", 100) for name in names],
+            )
+            last = names[-1]
+            result = self.run_minimal(data, status_event(1_000, "component_failure", last))
+            entry = self.entry(result)
+            self.assertEqual(len(entry["input_refs"]), 3 + len(names))
+            sentences = entry["summary"].split(". ")
+            self.assertEqual(
+                sentences[2],
+                f"{last} is out of service and cannot use the 1000000 mJ that it holds",
+            )
+            self.assertTrue(entry["summary"].endswith(rest), entry["summary"])
 
 
 SPLIT = "stored_split_not_unique"
