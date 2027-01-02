@@ -799,6 +799,7 @@ select:disabled {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(310px, 0.75fr);
   gap: 18px;
+  align-items: start;
 }
 
 .two-column-layout > .panel {
@@ -835,7 +836,7 @@ select:disabled {
 
 .topology-frame {
   margin-top: 20px;
-  overflow: hidden;
+  overflow-x: auto;
   border: 1px solid #dbe4ec;
   border-radius: var(--radius);
   background:
@@ -845,31 +846,37 @@ select:disabled {
   background-size: 24px 24px;
 }
 
+/* The drawing has the size that the script gives it, and a wide one scrolls in the frame. */
 #topology-diagram {
   display: block;
-  width: 100%;
-  height: auto;
-  min-height: 260px;
+  margin-inline: auto;
 }
 
+/* The place of the drawing of a result whose design is not there. */
+.topology-missing {
+  margin: 20px 0 0;
+  padding: 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* A line that is connected and carries no power: thin and neutral. */
 .topology-edge {
   fill: none;
   stroke: var(--neutral);
+  stroke-width: 2;
+}
+
+.topology-edge.is-carrying {
+  stroke: var(--success);
   stroke-width: 5;
 }
 
-.topology-edge.is-available {
-  stroke: var(--success);
-}
-
-.topology-edge.is-constrained {
-  stroke: var(--warning);
-  stroke-dasharray: 10 7;
-}
-
-.topology-edge.is-unavailable {
-  stroke: var(--danger);
-  stroke-dasharray: 5 7;
+.topology-edge.is-open {
+  stroke-dasharray: 5 4;
 }
 
 .topology-node {
@@ -893,8 +900,10 @@ select:disabled {
   stroke: var(--danger);
 }
 
-/* The size of the line is an attribute that the script sets, so a long name can take less. */
-.topology-line {
+/* The size of a text is an attribute that the script sets, so a long one can take less. */
+.topology-line,
+.topology-state,
+.topology-power {
   fill: var(--ink-strong);
   font-family: inherit;
   text-anchor: middle;
@@ -904,11 +913,9 @@ select:disabled {
   font-weight: 750;
 }
 
-.topology-detail {
+.topology-power {
   fill: var(--ink-muted);
-  font-family: inherit;
-  font-size: 13px;
-  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .topology-symbol {
@@ -1260,13 +1267,16 @@ tbody tr.is-divergent {
   margin: 0;
 }
 
+/* Narrower than this, the drawing of a design with two paths has no room beside a panel. */
+@media (max-width: 1259px) {
+  .two-column-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 1080px) {
   .kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .two-column-layout {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -1469,5 +1479,11 @@ tbody tr.is-divergent {
   .kpi-card {
     break-inside: avoid;
     box-shadow: none;
+  }
+
+  /* A frame does not scroll on paper, so a wide drawing is made as narrow as the frame. */
+  #topology-diagram {
+    max-width: 100%;
+    height: auto;
   }
 }

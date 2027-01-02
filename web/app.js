@@ -5,11 +5,10 @@ import {
   createTranslator,
   humanizeCode,
   isolated,
-  piecesOf,
   readStoredLanguage,
   storeLanguage,
 } from "./i18n.js";
-import { layout, stateAt } from "./topology.js";
+import { BOX, layout, stateAt } from "./topology.js";
 
 const API = Object.freeze({
   scenarios: "/api/v1/reference-scenarios",
@@ -94,7 +93,10 @@ const elements = {
   timelineSlider: document.querySelector("#timeline-slider"),
   timelineOutput: document.querySelector("#timeline-output"),
   timelineState: document.querySelector("#timeline-state"),
+  topologyFrame: document.querySelector("#topology-frame"),
   topologyDiagram: document.querySelector("#topology-diagram"),
+  topologyMissing: document.querySelector("#topology-missing"),
+  topologyLines: document.querySelector("#topology-lines"),
   topologyStatus: document.querySelector("#topology-status"),
   topologyDetails: document.querySelector("#topology-details"),
   topologyTableBody: document.querySelector("#topology-table-body"),
@@ -126,10 +128,6 @@ function isRecord(value) {
 
 function firstDefined(...values) {
   return values.find((value) => value !== undefined && value !== null);
-}
-
-function asArray(value) {
-  return Array.isArray(value) ? value : [];
 }
 
 function asText(value, fallback = "") {
@@ -262,21 +260,6 @@ function showMessage(element, message) {
   } else {
     showOwn(element, textOf(message));
   }
-}
-
-// A sentence that holds code: the entry has a placeholder where each piece of code stands.
-function showWithCode(element, template, pairs) {
-  const codes = Object.fromEntries(pairs.split(/\s+/).map((pair) => pair.split(":")));
-  const nodes = piecesOf(template).map((piece) => {
-    if (piece.name === undefined) {
-      return piece.text;
-    }
-    const code = document.createElement("code");
-    code.dir = "ltr";
-    code.textContent = codes[piece.name] ?? `{${piece.name}}`;
-    return code;
-  });
-  element.replaceChildren(...nodes);
 }
 
 // A code of the API reads through the language file, and as its own words without an entry.
@@ -1146,7 +1129,7 @@ function renderSelectedTimepoint() {
     });
   }
   showEntryNarrative(elements.timelineState, entry, state.timelineIndex, timeline.length);
-  renderTopology(entry);
+  renderTopology(result, entry);
   renderComponentTable(result, entry);
   renderLoadChart(entry);
   renderUps(entry);
@@ -1199,123 +1182,6 @@ function stateKind(value) {
   return kinds.find((kind) => found.includes(kind)) ?? "unknown";
 }
 
-function sumPathMap(rawMap, pathId) {
-  if (!isRecord(rawMap)) {
-    return null;
-  }
-  const pathToken = pathId.toLowerCase();
-  const matchingValues = Object.entries(rawMap)
-    .filter(([identifier]) => {
-      const normalized = identifier.toLowerCase();
-      return (
-        normalized.endsWith(`-${pathToken}`) ||
-        normalized.includes(`-${pathToken}-`) ||
-        normalized.startsWith(`${pathToken}-`)
-      );
-    })
-    .map(([, value]) => asNumber(value))
-    .filter((value) => value !== null);
-  return matchingValues.length === 0
-    ? null
-    : matchingValues.reduce((total, value) => total + value, 0);
-}
-
-function pathRecord(entry, pathId) {
-  const result = state.normalizedResult;
-  const current = isRecord(entry?.current)
-    ? entry.current
-    : isRecord(result?.raw.current)
-      ? result.raw.current
-      : isRecord(result?.raw.current_state)
-        ? result.raw.current_state
-        : {};
-  const pathStates = firstDefined(entry?.path_states, current.path_states, result?.raw.path_states);
-  const pathLists = [entry?.paths, current.paths, result?.raw.paths].filter(Array.isArray);
-  let value;
-
-  if (isRecord(pathStates)) {
-    value = firstDefined(
-      pathStates[pathId],
-      pathStates[pathId.toLowerCase()],
-      pathStates[`path_${pathId.toLowerCase()}`],
-      pathStates[`Path ${pathId}`],
-    );
-  }
-  if (value === undefined) {
-    for (const list of pathLists) {
-      const match = list.find((item) => {
-        if (!isRecord(item)) {
-          return false;
-        }
-        const identifier = asText(
-          firstDefined(item.path_id, item.id, item.name, item.label),
-        ).toLowerCase();
-        return identifier === pathId.toLowerCase() || identifier.endsWith(` ${pathId.toLowerCase()}`);
-      });
-      if (match) {
-        value = match;
-        break;
-      }
-    }
-  }
-
-  const activePaths = asArray(firstDefined(entry?.active_paths, current.active_paths));
-  const isExplicitlyActive = activePaths.some(
-    (path) => asText(isRecord(path) ? firstDefined(path.id, path.path_id, path.name) : path).toLowerCase() === pathId.toLowerCase(),
-  );
-  const record = isRecord(value) ? value : {};
-  let rawState = firstDefined(
-    record.state,
-    record.status,
-    record.availability,
-    typeof value === "string" ? value : undefined,
-    isExplicitlyActive ? "available" : undefined,
-  );
-  let capacity = asNumber(
-    firstDefined(record.available_capacity_kw, record.capacity_kw, record.served_kw),
-  );
-  const sourcePower = firstDefined(entry?.source_power_w, current.source_power_w);
-  const sourcePowerWatts = sumPathMap(sourcePower, pathId);
-  if (capacity === null && sourcePowerWatts !== null) {
-    capacity = sourcePowerWatts / 1_000;
-  }
-  if (rawState === undefined) {
-    const redundancyState = asText(
-      firstDefined(entry?.redundancy_state, current.redundancy_state),
-    ).toLowerCase();
-    if (sourcePowerWatts !== null && sourcePowerWatts > 0) {
-      rawState = "available";
-    } else if (redundancyState === "fully_redundant") {
-      rawState = "available";
-    } else if (redundancyState === "degraded") {
-      rawState = "constrained";
-    } else if (redundancyState === "unserved") {
-      rawState = "unavailable";
-    } else if (redundancyState === "single_path") {
-      // One path serves the whole load. This path is the one without power only when the other
-      // of the two has it: a source of neither path says nothing of path A or of path B.
-      const otherPowerWatts = sumPathMap(sourcePower, pathId === "A" ? "B" : "A");
-      if (otherPowerWatts !== null && otherPowerWatts > 0) {
-        rawState = "unavailable";
-      }
-    }
-  }
-  const kind = stateKind(rawState);
-  return {
-    kind,
-    state: asText(rawState, kind === "unknown" ? "" : kind),
-    capacity,
-  };
-}
-
-// The state of a path in words: an entry of the language file, or the text of the result.
-function pathStateText(code) {
-  if (!code) {
-    return t("value.not_reported");
-  }
-  return translator.has(`path.state.${code}`) ? t(`path.state.${code}`) : code;
-}
-
 function svgElement(name, attributes = {}) {
   const element = document.createElementNS(SVG_NS, name);
   for (const [key, value] of Object.entries(attributes)) {
@@ -1324,40 +1190,40 @@ function svgElement(name, attributes = {}) {
   return element;
 }
 
-function svgText(x, y, text, className) {
-  const element = svgElement("text", { x, y, class: className });
+function svgText(x, y, text, className, size) {
+  const element = svgElement("text", { x, y, class: className, "font-size": size });
   element.textContent = text;
   return element;
 }
 
-function drawEdge(svg, x1, y1, x2, y2, kind) {
-  svg.append(
-    svgElement("line", {
-      x1,
-      y1,
-      x2,
-      y2,
-      class: `topology-edge is-${kind}`,
-      "aria-hidden": "true",
-    }),
-  );
-}
-
 function stateSymbol(kind) {
-  return { available: "✓", constrained: "!", unavailable: "×", unknown: "—" }[kind];
+  return { available: "✓", constrained: "!", unavailable: "×", idle: "○", unknown: "—" }[kind];
 }
 
-// The type of the line of a box, the smallest it is drawn in, and the room left at each side.
-const NODE_TYPE = 16;
+// The type of the first line of a box and of the lines under it, the smallest that a line is
+// drawn in, and the room left at each side.
+const NODE_TYPE = 15;
+const NODE_DETAIL_TYPE = 13;
 const NODE_TYPE_FLOOR = 11;
 const NODE_MARGIN = 10;
+// How far under the top of its box each line stands: the ID, and under it a power alone, or a
+// state word with the power or a second state word below.
+const NODE_NAME_LINE = 25;
+const NODE_POWER_LINE = 47;
+const NODE_STATE_LINES = [43, 58];
+// A longer ID has its first and its last characters in the box, and is whole in the title.
+const NODE_ID_LIMIT = 22;
+const NODE_ID_START = 12;
+const NODE_ID_END = 9;
+// The kinds of a line in the order in which they are drawn, so what carries power lies on top.
+const LINE_KINDS = ["open", "ready", "carrying"];
 
 // A line wider than its box takes smaller type; at the smallest type it is pressed into the
-// width. So a name is never cut, and never meets its symbol or the edge of the box.
-function fitNodeLine(line, room) {
+// width. So a text never meets the edge of its box, and an ID never meets its symbol.
+function fitNodeLine(line, room, type) {
   let length = line.getComputedTextLength();
   if (length > room) {
-    const size = Math.max(NODE_TYPE_FLOOR, Math.floor((NODE_TYPE * room) / length));
+    const size = Math.max(NODE_TYPE_FLOOR, Math.floor((type * room) / length));
     line.setAttribute("font-size", size);
     length = line.getComputedTextLength();
   }
@@ -1367,49 +1233,118 @@ function fitNodeLine(line, room) {
   }
 }
 
-function drawNode(svg, { x, y, width, height, label, detail, kind }) {
-  const group = svgElement("g");
-  const title = svgElement("title");
-  title.textContent = `${label}: ${detail}`;
-  group.append(title);
-  group.append(
-    svgElement("rect", {
-      x,
-      y,
-      width,
-      height,
-      rx: 9,
-      class: `topology-node is-${kind}`,
-    }),
-  );
-  // One centred line: the symbol, a gap as wide as half the type, and the name.
-  const line = svgElement("text", {
-    x: x + width / 2,
-    y: y + 31,
-    class: "topology-line",
-    "font-size": NODE_TYPE,
+function shortId(id) {
+  return id.length > NODE_ID_LIMIT
+    ? `${id.slice(0, NODE_ID_START)}…${id.slice(-NODE_ID_END)}`
+    : id;
+}
+
+// The line of a connection. Its title has the ID.
+function drawLine(svg, { id, kind }, path) {
+  const line = svgElement("path", {
+    d: path,
+    class: `topology-edge is-${kind}`,
+    "data-id": id,
   });
+  const title = svgElement("title");
+  title.textContent = id;
+  line.append(title);
+  svg.append(line);
+}
+
+// The box of a component: its symbol and its ID, the state words that the box has, and its
+// power. The title has the whole ID, the label of the design, the state and the power.
+function drawNode(svg, box, { x, y }, label) {
+  const { id, kind, inBox, failed, maintenance } = box;
+  const middle = x + BOX.width / 2;
+  const room = BOX.width - 2 * NODE_MARGIN;
+  const words = box.states.map((name) => t(name));
+  const power = componentPowerText(box);
+
+  const group = svgElement("g", { "data-id": id });
+  const title = svgElement("title");
+  title.textContent = [id, label, ...words, power]
+    .map((part) => isolated(part, translator.dir === "rtl"))
+    .join(SEPARATOR);
+  const frame = svgElement("rect", {
+    x,
+    y,
+    width: BOX.width,
+    height: BOX.height,
+    rx: 9,
+    class: `topology-node is-${kind}`,
+  });
+  // One centred line: the symbol, a gap as wide as half the type, and the ID.
+  const first = svgText(middle, y + NODE_NAME_LINE, "", "topology-line", NODE_TYPE);
   const symbol = svgElement("tspan", { class: "topology-symbol" });
   symbol.textContent = stateSymbol(kind);
   const name = svgElement("tspan", { class: "topology-label" });
-  // The drawing keeps left to right. A name that reads from right to left is isolated, so
-  // that the letter of its path stands after the word, in the reading order of the name.
-  name.textContent = isolated(label);
-  line.append(symbol, "\u2002", name);
-  group.append(line);
-  group.append(svgText(x + width / 2, y + 54, detail.slice(0, 30), "topology-detail"));
+  name.textContent = shortId(id);
+  first.append(symbol, "\u2002", name);
+
+  const others = [];
+  if (inBox) {
+    words.forEach((word, i) => {
+      // The drawing keeps left to right. A word that reads from right to left is isolated, so
+      // that Latin letters in it stand in its own reading order.
+      const line = y + NODE_STATE_LINES[i];
+      others.push(svgText(middle, line, isolated(word), "topology-state", NODE_DETAIL_TYPE));
+    });
+  }
+  // A component out of service has no power, so its box shows none.
+  if (!failed && !maintenance) {
+    const line = y + (inBox ? NODE_STATE_LINES[1] : NODE_POWER_LINE);
+    others.push(svgText(middle, line, power, "topology-power", NODE_DETAIL_TYPE));
+  }
+  group.append(title, frame, first, ...others);
   svg.append(group);
-  fitNodeLine(line, width - 2 * NODE_MARGIN);
+  // A line has a length once it is in the document.
+  fitNodeLine(first, room, NODE_TYPE);
+  others.forEach((line) => fitNodeLine(line, room, NODE_DETAIL_TYPE));
 }
 
-function sourceDetail(path) {
-  return path.kind === "unknown" ? t("topology.node.unknown") : t(`path.state.${path.kind}`);
+// The drawing of the design of a result at the selected step, in the size of its layout. A
+// result whose design the catalog does not have is not drawn, and a note says so.
+function drawDesign(result, entry, load) {
+  const isDrawn = result.design !== null && entry !== null;
+  elements.topologyFrame.hidden = !isDrawn;
+  elements.topologyLines.hidden = !isDrawn;
+  elements.topologyMissing.hidden = result.design !== null;
+  const svg = elements.topologyDiagram;
+  svg.replaceChildren();
+  if (!isDrawn) {
+    return;
+  }
+  const { width, height, boxes, lines } = result.layout;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+
+  const title = svgElement("title", { id: "topology-svg-title" });
+  title.textContent = t("topology.svg.title");
+  const description = svgElement("desc", { id: "topology-svg-description" });
+  description.textContent = t("topology.svg.description", {
+    served: formatPower(load.served),
+    demanded: formatPower(load.demanded),
+  });
+  svg.append(title, description);
+
+  const now = stateAt(result.design, result, state.timelineIndex);
+  const lineOf = new Map(now.lines.map((line) => [line.id, line]));
+  const boxOf = new Map(now.boxes.map((box) => [box.id, box]));
+  const labelOf = new Map(result.design.components.map(({ id, label }) => [id, label]));
+  for (const kind of LINE_KINDS) {
+    for (const { id, d } of lines.filter((line) => lineOf.get(line.id).kind === kind)) {
+      drawLine(svg, lineOf.get(id), d);
+    }
+  }
+  for (const box of boxes) {
+    drawNode(svg, boxOf.get(box.id), box, labelOf.get(box.id));
+  }
 }
 
-function renderTopology(entry) {
+function renderTopology(result, entry) {
   const load = currentLoadValues(entry);
-  const pathA = pathRecord(entry, "A");
-  const pathB = pathRecord(entry, "B");
   const loadKind =
     load.demanded !== null && load.demanded > 0 && load.served === 0
       ? "unavailable"
@@ -1418,69 +1353,7 @@ function renderTopology(entry) {
         : load.served !== null
           ? "available"
           : "unknown";
-
-  elements.topologyDiagram.replaceChildren();
-  const title = svgElement("title", { id: "topology-svg-title" });
-  title.textContent = t("topology.svg.title");
-  const description = svgElement("desc", { id: "topology-svg-description" });
-  description.textContent = t("topology.svg.description", {
-    a: pathStateText(pathA.state),
-    b: pathStateText(pathB.state),
-    load: t(`path.state.${stateKind(loadKind)}`),
-    served: formatPower(load.served),
-  });
-  elements.topologyDiagram.append(title, description);
-
-  drawEdge(elements.topologyDiagram, 145, 78, 270, 78, pathA.kind);
-  drawEdge(elements.topologyDiagram, 450, 78, 610, 125, pathA.kind);
-  drawEdge(elements.topologyDiagram, 145, 222, 270, 222, pathB.kind);
-  drawEdge(elements.topologyDiagram, 450, 222, 610, 175, pathB.kind);
-
-  drawNode(elements.topologyDiagram, {
-    x: 15,
-    y: 43,
-    width: 130,
-    height: 70,
-    label: t("topology.node.source_a"),
-    detail: sourceDetail(pathA),
-    kind: pathA.kind,
-  });
-  drawNode(elements.topologyDiagram, {
-    x: 270,
-    y: 43,
-    width: 180,
-    height: 70,
-    label: t("topology.node.path_a"),
-    detail: pathA.capacity === null ? pathStateText(pathA.state) : formatPower(pathA.capacity),
-    kind: pathA.kind,
-  });
-  drawNode(elements.topologyDiagram, {
-    x: 15,
-    y: 187,
-    width: 130,
-    height: 70,
-    label: t("topology.node.source_b"),
-    detail: sourceDetail(pathB),
-    kind: pathB.kind,
-  });
-  drawNode(elements.topologyDiagram, {
-    x: 270,
-    y: 187,
-    width: 180,
-    height: 70,
-    label: t("topology.node.path_b"),
-    detail: pathB.capacity === null ? pathStateText(pathB.state) : formatPower(pathB.capacity),
-    kind: pathB.kind,
-  });
-  drawNode(elements.topologyDiagram, {
-    x: 610,
-    y: 110,
-    width: 155,
-    height: 80,
-    label: t("topology.node.load"),
-    detail: `${formatDecimal(load.served)} / ${formatDecimal(load.demanded)} kW`,
-    kind: loadKind,
-  });
+  drawDesign(result, entry, load);
 
   elements.topologyStatus.className = `state-badge state-${loadKind}`;
   elements.topologyStatus.textContent = `${stateSymbol(loadKind)} ${t(`topology.badge.${loadKind}`)}`;
@@ -2089,11 +1962,7 @@ function applyLanguage() {
   document.title = t("document.title");
   elements.description.setAttribute("content", t("document.description"));
   for (const element of document.querySelectorAll("[data-i18n]")) {
-    if (element.dataset.i18nCode) {
-      showWithCode(element, t(element.dataset.i18n), element.dataset.i18nCode);
-    } else {
-      element.textContent = t(element.dataset.i18n);
-    }
+    element.textContent = t(element.dataset.i18n);
   }
   for (const element of document.querySelectorAll("[data-i18n-attr]")) {
     for (const pair of element.dataset.i18nAttr.split(/\s+/)) {

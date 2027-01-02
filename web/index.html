@@ -250,20 +250,28 @@
               <span id="topology-status" class="state-badge state-unknown"></span>
             </div>
             <!-- The drawing keeps its left and its right in every language. -->
-            <div class="topology-frame" dir="ltr">
+            <div
+              id="topology-frame"
+              class="topology-frame"
+              dir="ltr"
+              tabindex="0"
+              role="group"
+              data-i18n-attr="aria-label:topology.svg.title"
+            >
+              <!-- The script gives the drawing its size, its title and its description. -->
               <svg
                 id="topology-diagram"
-                viewBox="0 0 780 300"
                 role="img"
                 aria-labelledby="topology-svg-title topology-svg-description"
-              >
-                <title id="topology-svg-title" data-i18n="topology.svg.title"></title>
-                <desc
-                  id="topology-svg-description"
-                  data-i18n="topology.svg.description.initial"
-                ></desc>
-              </svg>
+              ></svg>
             </div>
+            <p
+              id="topology-missing"
+              class="topology-missing"
+              data-i18n="topology.no_design"
+              hidden
+            ></p>
+            <p id="topology-lines" class="panel-note" data-i18n="topology.note.lines"></p>
             <!-- Not a live region: a move of the timeline must not read every row aloud. -->
             <details id="topology-details" class="topology-details">
               <summary data-i18n="topology.table.title"></summary>
@@ -286,11 +294,6 @@
                 </table>
               </div>
             </details>
-            <p
-              class="panel-note"
-              data-i18n="topology.note.layout"
-              data-i18n-code="a:a b:b example:utility-a"
-            ></p>
             <p class="panel-note" data-i18n="topology.note.scope"></p>
           </section>
 
