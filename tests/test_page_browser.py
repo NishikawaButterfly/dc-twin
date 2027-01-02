@@ -412,9 +412,9 @@ def run_scenario(page: Page, scenario: str = SCENARIO) -> None:
     wait_for(page, "document.querySelector('#timeline-slider').value !== '0'")
 
 
-def compare_scenarios(page: Page) -> None:
+def compare_scenarios(page: Page, other: str = OTHER_SCENARIO) -> None:
     page.select_option("#compare-select-a", SCENARIO)
-    page.select_option("#compare-select-b", OTHER_SCENARIO)
+    page.select_option("#compare-select-b", other)
     page.click("#compare-button")
     page.wait_for_selector("#comparison:not([hidden])")
     wait_until_idle(page)
@@ -1772,3 +1772,28 @@ def test_value_that_the_contract_does_not_know_has_the_neutral_class(
         if name != neutral
     ]
     assert wrong == [], f"Unknown values with a class of a known one: {wrong}"
+
+
+# The rows of the milestones of a comparison, with the symbol that the styles draw.
+MILESTONES = """
+[...document.querySelectorAll('#comparison-milestones-body tr')].map((row) => {
+  const badge = row.querySelector('.record-badge');
+  return [badge.textContent, getComputedStyle(badge, '::before').content];
+})
+"""
+
+
+def test_milestone_that_matches_in_both_runs_has_the_check_mark(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """A scenario compared with itself has the same milestones at the same times.
+
+    The page builds the class of this mark from parts, so a search for the whole name of the
+    class in the files does not find its use. The test reads the symbol that is drawn.
+    """
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        compare_scenarios(screen.page, SCENARIO)
+        rows = screen.page.evaluate(MILESTONES)
+        screen.assert_quiet()
+    assert rows == [[english["comparison.alignment.matches"], '"\u2713"']] * 2
