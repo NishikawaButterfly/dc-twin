@@ -1141,30 +1141,50 @@ function renderSelectedTimepoint() {
   renderEvidence(result, entry);
 }
 
+// The words that say the kind of a state, from the most severe kind to the least.
+const STATE_WORDS = {
+  unavailable: [
+    "unavailable",
+    "offline",
+    "failed",
+    "open",
+    "maintenance",
+    "isolated",
+    "tripped",
+    "fault",
+    "inactive",
+    "unhealthy",
+    "abnormal",
+    "deenergized",
+  ],
+  constrained: ["constrained", "limited", "degraded", "warning", "transfer", "partial"],
+  available: [
+    "available",
+    "online",
+    "energized",
+    "closed",
+    "active",
+    "serving",
+    "healthy",
+    "normal",
+  ],
+};
+
+// A word that turns the word after it into its contrary, as in "not available" and "de-energized".
+const STATE_NEGATIONS = ["not", "non", "de", "un"];
+
+// The kind of a state, from the whole words of its text: "unavailable" is not "available". A
+// text with words of more than one kind has the most severe of them, so that the drawing never
+// hides a problem.
 function stateKind(value) {
-  const text = asText(value, "unknown").toLowerCase();
-  if (
-    ["available", "online", "energized", "closed", "active", "serving", "healthy", "normal"].some(
-      (word) => text.includes(word),
-    )
-  ) {
-    return "available";
-  }
-  if (
-    ["constrained", "limited", "degraded", "warning", "transfer", "partial"].some((word) =>
-      text.includes(word),
-    )
-  ) {
-    return "constrained";
-  }
-  if (
-    ["unavailable", "offline", "failed", "open", "maintenance", "isolated", "tripped", "fault"].some(
-      (word) => text.includes(word),
-    )
-  ) {
-    return "unavailable";
-  }
-  return "unknown";
+  const words = asText(value).toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const kinds = Object.keys(STATE_WORDS);
+  const found = words.map((word, index) => {
+    const kind = kinds.find((name) => STATE_WORDS[name].includes(word));
+    const negated = kind === "available" && STATE_NEGATIONS.includes(words[index - 1]);
+    return negated ? "unavailable" : kind;
+  });
+  return kinds.find((kind) => found.includes(kind)) ?? "unknown";
 }
 
 function sumPathMap(rawMap, pathId) {
@@ -1242,10 +1262,8 @@ function pathRecord(entry, pathId) {
   let capacity = asNumber(
     firstDefined(record.available_capacity_kw, record.capacity_kw, record.served_kw),
   );
-  const sourcePowerWatts = sumPathMap(
-    firstDefined(entry?.source_power_w, current.source_power_w),
-    pathId,
-  );
+  const sourcePower = firstDefined(entry?.source_power_w, current.source_power_w);
+  const sourcePowerWatts = sumPathMap(sourcePower, pathId);
   if (capacity === null && sourcePowerWatts !== null) {
     capacity = sourcePowerWatts / 1_000;
   }
@@ -1259,8 +1277,15 @@ function pathRecord(entry, pathId) {
       rawState = "available";
     } else if (redundancyState === "degraded") {
       rawState = "constrained";
-    } else if (["single_path", "unserved"].includes(redundancyState)) {
+    } else if (redundancyState === "unserved") {
       rawState = "unavailable";
+    } else if (redundancyState === "single_path") {
+      // One path serves the whole load. This path is the one without power only when the other
+      // of the two has it: a source of neither path says nothing of path A or of path B.
+      const otherPowerWatts = sumPathMap(sourcePower, pathId === "A" ? "B" : "A");
+      if (otherPowerWatts !== null && otherPowerWatts > 0) {
+        rawState = "unavailable";
+      }
     }
   }
   const kind = stateKind(rawState);

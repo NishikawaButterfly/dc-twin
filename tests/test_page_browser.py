@@ -1245,3 +1245,296 @@ def test_name_of_a_box_in_arabic_is_drawn_in_its_reading_order(
             # The state symbol keeps its place, at the left of the whole name.
             assert found["symbol"]["right"] <= found["letter"]["left"] + 0.5, found
         screen.assert_quiet()
+
+
+# What the drawing shows of the two paths: the kind in the class of each box and of each line,
+# the symbol and the second line of each box, the badge of the load and the step of the timeline.
+DRAWING = """
+(() => {
+  const kind = (element) =>
+    [...element.classList]
+      .filter((name) => name.startsWith('is-'))
+      .map((name) => name.slice(3))
+      .join(' ');
+  const boxes = [...document.querySelectorAll('#topology-diagram g')].map((group) => ({
+    kind: kind(group.querySelector('rect')),
+    symbol: group.querySelector('.topology-symbol').textContent,
+    detail: group.querySelector('.topology-detail').textContent,
+  }));
+  const lines = [...document.querySelectorAll('#topology-diagram .topology-edge')].map(kind);
+  const slider = document.querySelector('#timeline-slider');
+  return {
+    source_a: boxes[0],
+    path_a: boxes[1],
+    source_b: boxes[2],
+    path_b: boxes[3],
+    lines_a: lines.slice(0, 2),
+    lines_b: lines.slice(2, 4),
+    badge: document.querySelector('#topology-status').textContent,
+    step: Number(slider.value),
+    steps: Number(slider.max) + 1,
+  };
+})()
+"""
+
+SYMBOL = {"available": "\u2713", "constrained": "!", "unavailable": "\u00d7", "unknown": "\u2014"}
+
+# A text that a result can give as the state of a path, and the kind that the drawing gives it.
+KIND_OF_A_STATE = [
+    # The words that the page has always known.
+    ("available", "available"),
+    ("online", "available"),
+    ("energized", "available"),
+    ("closed", "available"),
+    ("active", "available"),
+    ("serving", "available"),
+    ("healthy", "available"),
+    ("normal", "available"),
+    ("constrained", "constrained"),
+    ("limited", "constrained"),
+    ("degraded", "constrained"),
+    ("warning", "constrained"),
+    ("transfer", "constrained"),
+    ("partial", "constrained"),
+    ("unavailable", "unavailable"),
+    ("offline", "unavailable"),
+    ("failed", "unavailable"),
+    ("open", "unavailable"),
+    ("maintenance", "unavailable"),
+    ("isolated", "unavailable"),
+    ("tripped", "unavailable"),
+    ("fault", "unavailable"),
+    # A word that says the contrary of a word for an available path.
+    ("inactive", "unavailable"),
+    ("unhealthy", "unavailable"),
+    ("abnormal", "unavailable"),
+    ("de-energized", "unavailable"),
+    ("deenergized", "unavailable"),
+    ("de_energized", "unavailable"),
+    ("not available", "unavailable"),
+    ("not_available", "unavailable"),
+    # Capitals, and a word among others.
+    ("Unavailable", "unavailable"),
+    ("ONLINE", "available"),
+    ("source_unavailable", "unavailable"),
+    ("path_online", "available"),
+    # Words of more than one kind: the most severe kind is drawn.
+    ("available, transfer in progress", "constrained"),
+    ("closed after a fault", "unavailable"),
+    ("degraded and tripped", "unavailable"),
+    ("online, limited, isolated", "unavailable"),
+    # A known word inside a longer word says nothing, and neither does an unknown or a missing one.
+    ("interactive", "unknown"),
+    ("pending", "unknown"),
+    ("", "unknown"),
+]
+
+
+def run_of_the_scenario(site: str, scenario: str = SCENARIO) -> httpx.Response:
+    return httpx.post(f"{site}/api/v1/reference-scenarios/{scenario}/runs", timeout=30)
+
+
+def test_kind_of_a_state_is_decided_by_its_whole_words(chromium: Browser, site: str) -> None:
+    """The box of a path, its lines and the box of its source follow the words of its state.
+
+    The page gets the result of the scenario with other steps: each one gives path A a text of
+    the table as its state. So the table goes through the drawing, as a reader sees it.
+    """
+    answer = run_of_the_scenario(site)
+    result = answer.json()
+    step = result["timeline"][0]
+    result["timeline"] = [
+        {**step, "path_states": {"A": text, "B": "available"}} for text, _ in KIND_OF_A_STATE
+    ]
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(
+                status=answer.status_code, content_type="application/json", body=json.dumps(result)
+            ),
+        )
+        run_scenario(page)
+        last = len(KIND_OF_A_STATE) - 1
+        wrong = []
+        for index, (text, kind) in enumerate(KIND_OF_A_STATE):
+            page.evaluate(MOVE_TIMELINE % (index / last))
+            drawn = page.evaluate(DRAWING)
+            assert (drawn["step"], drawn["steps"]) == (index, last + 1), drawn
+            found = {
+                "box": drawn["path_a"]["kind"],
+                "symbol": drawn["path_a"]["symbol"],
+                "lines": drawn["lines_a"],
+                "source": drawn["source_a"]["kind"],
+            }
+            expected = {"box": kind, "symbol": SYMBOL[kind], "lines": [kind, kind], "source": kind}
+            if found != expected:
+                wrong.append((text, kind, found))
+            assert drawn["path_b"]["kind"] == "available", drawn
+        assert wrong == [], f"States drawn as another kind: {wrong}"
+        screen.assert_quiet()
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_path_that_the_last_step_leaves_without_power_is_drawn_as_unavailable(
+    chromium: Browser, site: str, code: str
+) -> None:
+    """At its last step the scenario has one path left: source B alone feeds the whole load.
+
+    The box of path A, its two lines and the box of source A say so with their class, their
+    symbol and their text. Path B and its source stay available, and the load is fully served.
+    """
+    last = run_of_the_scenario(site).json()["timeline"][-1]
+    assert last["redundancy_state"] == "single_path", last
+    assert last["source_power_w"] == {"utility-b": 1_600_000}, last
+    words = sentences(site, code)
+    unavailable = {
+        "kind": "unavailable",
+        "symbol": SYMBOL["unavailable"],
+        "detail": words["path.state.unavailable"],
+    }
+    available = {
+        "kind": "available",
+        "symbol": SYMBOL["available"],
+        "detail": words["path.state.available"],
+    }
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang={code}")
+        page = screen.page
+        wait_for_language(page, code)
+        run_scenario(page)
+        drawn = page.evaluate(DRAWING)
+        assert drawn["step"] == drawn["steps"] - 1, drawn
+        assert drawn["path_a"] == unavailable, drawn
+        assert drawn["lines_a"] == ["unavailable", "unavailable"], drawn
+        assert drawn["source_a"] == unavailable, drawn
+        assert (drawn["path_b"]["kind"], drawn["path_b"]["symbol"]) == (
+            "available",
+            SYMBOL["available"],
+        ), drawn
+        assert drawn["lines_b"] == ["available", "available"], drawn
+        assert drawn["source_b"] == available, drawn
+        fully_served = f"{SYMBOL['available']} {words['topology.badge.available']}"
+        assert drawn["badge"] == fully_served, drawn
+        screen.assert_quiet()
+
+
+def test_both_paths_are_drawn_as_available_at_the_first_step(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    available = {
+        "kind": "available",
+        "symbol": SYMBOL["available"],
+        "detail": english["path.state.available"],
+    }
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        run_scenario(page)
+        page.evaluate(MOVE_TIMELINE % 0)
+        drawn = page.evaluate(DRAWING)
+        assert drawn["step"] == 0, drawn
+        for path in ("path_a", "path_b"):
+            assert (drawn[path]["kind"], drawn[path]["symbol"]) == (
+                "available",
+                SYMBOL["available"],
+            ), drawn
+        assert drawn["source_a"] == available, drawn
+        assert drawn["source_b"] == available, drawn
+        assert drawn["lines_a"] + drawn["lines_b"] == ["available"] * 4, drawn
+        fully_served = f"{SYMBOL['available']} {english['topology.badge.available']}"
+        assert drawn["badge"] == fully_served, drawn
+        screen.assert_quiet()
+
+
+# The part of the identifier of a source that names path A or path B, between hyphens.
+PART_OF_A_PATH = re.compile(r"(^|-)[ab](-|$)")
+
+
+@pytest.mark.parametrize("scenario", ["REF-DC-N-001", "REF-DC-NP1-001"])
+def test_path_of_a_design_whose_source_belongs_to_neither_path_is_drawn_as_unknown(
+    chromium: Browser, site: str, english: dict[str, str], scenario: str
+) -> None:
+    """A design that is not 2N serves its whole load from a source of neither path.
+
+    The result says nothing of path A or of path B at that step. So the drawing does not say
+    that they are without power: the four boxes and the four lines are unknown, and the load is
+    fully served.
+    """
+    answer = run_of_the_scenario(site, scenario)
+    result = answer.json()
+    first = result["timeline"][0]
+    assert first["redundancy_state"] == "single_path", first
+    assert first["served_w"] == first["demand_w"] > 0, first
+    with_power = [name for name, watts in first["source_power_w"].items() if watts > 0]
+    assert with_power, first
+    assert not [name for name in with_power if PART_OF_A_PATH.search(name.lower())], first
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(
+                status=answer.status_code, content_type="application/json", body=json.dumps(result)
+            ),
+        )
+        run_scenario(page)
+        page.evaluate(MOVE_TIMELINE % 0)
+        drawn = page.evaluate(DRAWING)
+        assert drawn["step"] == 0, drawn
+        for box in ("source_a", "path_a", "source_b", "path_b"):
+            assert (drawn[box]["kind"], drawn[box]["symbol"]) == (
+                "unknown",
+                SYMBOL["unknown"],
+            ), drawn
+        assert drawn["lines_a"] + drawn["lines_b"] == ["unknown"] * 4, drawn
+        fully_served = f"{SYMBOL['available']} {english['topology.badge.available']}"
+        assert drawn["badge"] == fully_served, drawn
+        screen.assert_quiet()
+
+
+LOAD_AND_EVENTS = """
+({
+  description: document.querySelector('#topology-svg-description').textContent,
+  badge: document.querySelector('#topology-status').textContent,
+  events: [...document.querySelectorAll('#evidence-body .record-badge')].map(
+    (badge) => badge.className,
+  ),
+})
+"""
+
+
+def test_load_without_power_and_event_of_a_loss_are_not_shown_as_available(
+    chromium: Browser, site: str, english: dict[str, str]
+) -> None:
+    """The kind of a state also words the description of the drawing and colours an event.
+
+    The page gets the result of the scenario with two steps that serve nothing, and with one
+    event, whose kind names a source that is unavailable.
+    """
+    answer = run_of_the_scenario(site)
+    result = answer.json()
+    step = result["timeline"][0]
+    assert step["demand_w"] > 0, step
+    result["timeline"] = [{**step, "served_w": 0, "unserved_w": step["demand_w"]}] * 2
+    result["transitions"] = [{**result["transitions"][0], "event_kind": "source_unavailable"}]
+    result["alarms"] = []
+    sentence = re.escape(english["topology.svg.description"])
+    sentence = sentence.replace(r"\{load\}", rf"\W*{english['path.state.unavailable']}\W*")
+    description = re.compile(re.sub(r"\\\{[a-z]+\\\}", ".*", sentence))
+    with opened(chromium) as screen:
+        load(screen, f"{site}/?lang=en")
+        page = screen.page
+        page.route(
+            "**/api/v1/reference-scenarios/*/runs",
+            lambda route: route.fulfill(
+                status=answer.status_code, content_type="application/json", body=json.dumps(result)
+            ),
+        )
+        run_scenario(page)
+        shown = page.evaluate(LOAD_AND_EVENTS)
+        assert shown["badge"] == f"{SYMBOL['unavailable']} {english['topology.badge.unavailable']}"
+        found = (description.fullmatch(shown["description"]) is not None, shown["events"])
+        assert found == (True, ["record-badge record-critical"]), shown
+        screen.assert_quiet()
