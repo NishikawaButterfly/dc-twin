@@ -276,6 +276,22 @@ both paths share and a third source do not appear in it
 ([#117](https://github.com/NishikawaButterfly/dc-twin/issues/117)). Read the
 design from the snapshot.
 
+**State of each component.** Under the diagram, *State of each component* opens
+a table that comes from the design of the result and follows the slider. It has
+a row for each component, from the sources down to the loads, so it also has
+what the diagram leaves out, such as a bus that both paths share. *State* says
+whether the component is failed, in maintenance or in service, and in service
+does not mean that it carries power. A generator that runs, a UPS on its battery
+or with an empty one, and a load have words of their own. *Power* is what enters
+the component and what it supplies itself. For a load it is what the load
+receives and its demand, as in `0 / 800 kW`, or only what it receives when the
+result does not say the demand. *Fed by* has a line for each connection that
+enters the component: the component at its other end, and the power that it
+carries. It says "cannot carry power" when the connection is open or a component
+at one of its ends is out of service. `0 kW` is a connection that could carry
+power and carries none. A result whose design is not in the catalogue has no
+table.
+
 **Events and alarms.** A merged, time-ordered table of transitions and alarms:
 
 ```text
@@ -351,8 +367,9 @@ What stays in English:
 - the reports: the result JSON and the telemetry CSV, with their file names;
 - the command line;
 - text from the server and from data: the explanation of a metric, the message
-  of an alarm, the sentence of an error answer, and the name of a scenario that
-  is not one of the five. Identifiers and hashes are shown as they are. In the
+  of an alarm, the sentence of an error answer, the label of a component, and
+  the name of a scenario that is not one of the five. Identifiers and hashes are
+  shown as they are. In the
   table of events and alarms, the sentence of each row reads in English in
   every language, as "pdu-b entered planned maintenance."
 
