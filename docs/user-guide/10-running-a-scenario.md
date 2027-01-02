@@ -286,6 +286,22 @@ T+06:30 | Alarm      | Critical                 | ups-a       | ups-a exhausted 
 T+06:30 | Alarm      | Critical                 | System      | Modeled unserved load increased to 1600000 W.
 ```
 
+The status of each row has a mark before it. The mark is a symbol as well as a
+colour, so it can be read without the colour:
+
+| Mark | Colour | The row is |
+|:---:|---|---|
+| × | red | an alarm of severity `critical` |
+| ! | brown | an alarm of severity `warning` |
+| ✓ | green | the event `component_restore` or `maintenance_end`, which ends a failure or a maintenance |
+| ◆ | blue-green | any other event, or an alarm of severity `info` |
+
+A severity comes from the engine, which gives one to each alarm and none to an
+event. So the event of a failure has the neutral mark ◆, and the alarm that the
+failure raises has a row of its own, with the red ×. The mark of an event goes
+by its kind alone: `generator_running` has the neutral mark also when the
+generator runs after a failed start.
+
 One caution: **this table shows alarms raised and never shows alarms cleared.**
 The composite run clears `maintenance_active` at 420,000 ms and `load_unserved`
 at 422,000 ms, and neither clearance appears. From the table alone you cannot
