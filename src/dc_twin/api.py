@@ -194,6 +194,7 @@ def health_ready(request: Request) -> Response:
 
 @app.get("/api/v1/reference-scenarios", tags=["reference scenarios"])
 def list_reference_scenarios(request: Request) -> dict[str, Any]:
+    catalog = _catalog(request)
     return {
         "engine_version": ENGINE_VERSION,
         "data_classification": "synthetic",
@@ -201,7 +202,8 @@ def list_reference_scenarios(request: Request) -> dict[str, Any]:
             "Deterministic active-power capacity simulation; not AC power flow, protection, "
             "safety, control, or certification."
         ),
-        "scenarios": _catalog(request).summaries(),
+        "scenarios": catalog.summaries(),
+        "designs": catalog.designs(),
     }
 
 
