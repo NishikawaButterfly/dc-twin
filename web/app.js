@@ -9,6 +9,7 @@ import {
   readStoredLanguage,
   storeLanguage,
 } from "./i18n.js";
+import { layout, stateAt } from "./topology.js";
 
 const API = Object.freeze({
   scenarios: "/api/v1/reference-scenarios",
@@ -30,6 +31,8 @@ const UNNAMED_COMPONENT_ORDER = "System";
 
 const state = {
   scenarios: [],
+  // The designs of the catalog, each under the snapshot hash of its results.
+  designs: {},
   catalogLoaded: false,
   result: null,
   normalizedResult: null,
@@ -93,6 +96,8 @@ const elements = {
   timelineState: document.querySelector("#timeline-state"),
   topologyDiagram: document.querySelector("#topology-diagram"),
   topologyStatus: document.querySelector("#topology-status"),
+  topologyDetails: document.querySelector("#topology-details"),
+  topologyTableBody: document.querySelector("#topology-table-body"),
   loadChart: document.querySelector("#load-chart"),
   servedBar: document.querySelector("#served-bar"),
   unservedBar: document.querySelector("#unserved-bar"),
@@ -661,6 +666,7 @@ async function loadScenarios() {
     state.scenarios = scenarioListFrom(payload)
       .map(normalizeScenario)
       .filter((scenario) => scenario !== null);
+    state.designs = isRecord(payload.designs) ? payload.designs : {};
     state.catalogLoaded = true;
     renderScenarioOptions(previousSelection);
 
@@ -775,6 +781,9 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
     "telemetry_records",
     "telemetry_samples",
   ]).filter(isRecord);
+  const snapshotHash = asText(valueFrom([raw], ["snapshot_hash", "design_hash"]), "");
+  // The design stays with its result, whatever the catalog answers later.
+  const design = Object.hasOwn(state.designs, snapshotHash) ? state.designs[snapshotHash] : null;
 
   return {
     raw,
@@ -805,7 +814,9 @@ function normalizeResult(raw, catalogScenario = selectedScenario()) {
       valueFrom([raw], ["computation_hash", "result_hash", "output_hash"]),
       "",
     ),
-    snapshotHash: asText(valueFrom([raw], ["snapshot_hash", "design_hash"]), ""),
+    snapshotHash,
+    design,
+    layout: design === null ? null : layout(design),
     scenarioHash: asText(valueFrom([raw], ["scenario_hash", "input_hash"]), ""),
     explanations: isRecord(raw.explanations)
       ? raw.explanations
@@ -1136,6 +1147,7 @@ function renderSelectedTimepoint() {
   }
   showEntryNarrative(elements.timelineState, entry, state.timelineIndex, timeline.length);
   renderTopology(entry);
+  renderComponentTable(result, entry);
   renderLoadChart(entry);
   renderUps(entry);
   renderEvidence(result, entry);
@@ -1472,6 +1484,68 @@ function renderTopology(entry) {
 
   elements.topologyStatus.className = `state-badge state-${loadKind}`;
   elements.topologyStatus.textContent = `${stateSymbol(loadKind)} ${t(`topology.badge.${loadKind}`)}`;
+}
+
+// The power of a component. A load has what it receives and its demand, when the step says it.
+function componentPowerText({ failed, maintenance, watts, wanted }) {
+  if (failed || maintenance) {
+    return formatPower(0);
+  }
+  if (wanted === undefined || wanted === null) {
+    return formatPower(watts / 1_000);
+  }
+  return `${formatDecimal(watts / 1_000)} / ${formatPower(wanted / 1_000)}`;
+}
+
+// A line of a cell that has more than one.
+function appendLine(cell, ...parts) {
+  const line = document.createElement("div");
+  line.append(...parts);
+  cell.append(line);
+}
+
+// What a connection brings: its power, or the words for one that cannot carry any.
+function linePower({ kind, watts }) {
+  if (kind === "open") {
+    return t("topology.line.none");
+  }
+  const power = document.createElement("span");
+  power.dir = "ltr";
+  power.textContent = formatPower(watts / 1_000);
+  return power;
+}
+
+// The state of each component at the selected step, in the order of the layout. A result whose
+// design the catalog does not have has no table.
+function renderComponentTable(result, entry) {
+  const isMissing = result.design === null || entry === null;
+  elements.topologyDetails.hidden = isMissing;
+  elements.topologyTableBody.replaceChildren();
+  if (isMissing) {
+    return;
+  }
+  const { boxes, lines } = stateAt(result.design, result, state.timelineIndex);
+  const boxOf = new Map(boxes.map((box) => [box.id, box]));
+  const lineOf = new Map(lines.map((line) => [line.id, line]));
+  const labelOf = new Map(result.design.components.map(({ id, label }) => [id, label]));
+  // The layout has the connections in the order of their IDs.
+  const ordered = result.layout.lines.map(({ id }) => lineOf.get(id));
+
+  for (const { id } of result.layout.boxes) {
+    const box = boxOf.get(id);
+    const row = document.createElement("tr");
+    const header = appendRowHeader(row, "");
+    appendLine(header, identifier(id));
+    appendLine(header, receivedText(labelOf.get(id), "en"));
+    appendCell(row, box.states.map((name) => t(name)).join(SEPARATOR));
+    appendValueCell(row, componentPowerText(box));
+    const feeders = ordered.filter((line) => line.to === id);
+    const fedBy = appendCell(row, feeders.length === 0 ? "—" : "");
+    for (const line of feeders) {
+      appendLine(fedBy, identifier(line.from), " ", linePower(line));
+    }
+    elements.topologyTableBody.append(row);
+  }
 }
 
 function renderLoadChart(entry) {

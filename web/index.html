@@ -264,6 +264,28 @@
                 ></desc>
               </svg>
             </div>
+            <!-- Not a live region: a move of the timeline must not read every row aloud. -->
+            <details id="topology-details" class="topology-details">
+              <summary data-i18n="topology.table.title"></summary>
+              <div
+                class="table-scroll"
+                tabindex="0"
+                data-i18n-attr="aria-label:topology.table.title"
+              >
+                <table id="topology-table">
+                  <caption class="sr-only" data-i18n="topology.table.title"></caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="evidence.column.component"></th>
+                      <th scope="col" data-i18n="topology.table.state"></th>
+                      <th scope="col" data-i18n="topology.table.power"></th>
+                      <th scope="col" data-i18n="topology.table.fed_by"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="topology-table-body"></tbody>
+                </table>
+              </div>
+            </details>
             <p
               class="panel-note"
               data-i18n="topology.note.layout"

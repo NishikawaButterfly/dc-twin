@@ -26,7 +26,7 @@ Preferred scenario-list response:
 }
 ```
 
-The API also answers with `designs`, the document of each reference design under its snapshot hash. The page does not read it yet.
+The API also answers with `designs`, the document of each reference design under its snapshot hash. The page finds the design of a result there by the `snapshot_hash` of the result, and never by the name of a scenario. It reads `id`, `label`, `kind`, `path`, `initial_status` and `demand_w` of each component, and `id`, `from_component` and `to_component` of each connection, for the table with the state of each component under the drawing. A result whose design is not there has its numbers and the drawing, and no table.
 
 Preferred run response fields are:
 
@@ -48,8 +48,8 @@ The page can be read in English, Spanish, simplified Chinese, Arabic, German, Hi
 | `locales/en.json` | Every sentence of the page, under a name that says where it is used, as `run.button`. The other languages are translated from it. |
 | `locales/<code>.json` | The same entries in one other language: `es`, `zh-Hans`, `ar`, `de`, `hi`, `th`, `pl`, `fr`, `ru` and `ja`. |
 | `i18n.js` | The language logic, which needs no document: the list of the languages, the choice among them, placeholders, plural forms and numbers. The page and the Node tests load the same module. |
-| `topology.js` | The state of each component and of each connection of a design at one step of a result, and the layout of the design: where the box of each component stands, and the path of the line of each connection. It needs no document, and gives data and names of entries, and no text. The Node tests load it, and the page does not yet. |
-| `app.js` | The page. It loads `i18n.js` as a module and fetches the language files from its own origin. |
+| `topology.js` | The state of each component and of each connection of a design at one step of a result, and the layout of the design: where the box of each component stands, and the path of the line of each connection. It needs no document, and gives data and names of entries, and no text. The page and the Node tests load the same module. The page takes the state and the order of the rows of its table from it, and does not draw the layout yet. |
+| `app.js` | The page. It loads `i18n.js` and `topology.js` as modules and fetches the language files from its own origin. |
 
 `index.html` holds no sentence. An element names the entry of its text in `data-i18n`, and the entry of an attribute in `data-i18n-attr`, as `aria-label:timeline.slider.label`. An entry is text, without markup, and the page writes it with `textContent` or as an attribute. A value that changes is a placeholder such as `{count}`. A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`: the forms that `Intl.PluralRules` names for the language, which are six for Arabic, four for Polish and Russian, three for Spanish and French, and one for Chinese, Thai and Japanese.
 
