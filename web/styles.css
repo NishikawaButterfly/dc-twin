@@ -922,6 +922,21 @@ select:disabled {
   font-size: 0.72rem;
 }
 
+.topology-details {
+  margin-top: 16px;
+}
+
+.topology-details summary {
+  color: var(--brand-dark);
+  font-size: 0.8rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.topology-details .table-scroll {
+  margin-top: 10px;
+}
+
 .load-chart {
   margin-top: 28px;
 }
@@ -1106,7 +1121,8 @@ tbody tr.is-divergent {
   min-width: 560px;
 }
 
-.comparison-table th[scope="row"] {
+.comparison-table th[scope="row"],
+#topology-table th[scope="row"] {
   background: transparent;
   font-size: 0.78rem;
   font-weight: 750;
@@ -1114,8 +1130,45 @@ tbody tr.is-divergent {
   text-transform: none;
 }
 
-.comparison-table td {
+.comparison-table td,
+#topology-table td {
   font-variant-numeric: tabular-nums;
+}
+
+/* Four short columns need less width than the other tables. */
+#topology-table {
+  min-width: 460px;
+}
+
+#topology-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+/* An ID and a power stay on one line. */
+#topology-table :is(bdi, [dir="ltr"]) {
+  white-space: nowrap;
+}
+
+/* What feeds a component: a gap after the ID, and the rest of a long line stands further in. */
+#topology-table td > div {
+  padding-inline-start: 1em;
+  text-indent: -1em;
+}
+
+#topology-table td bdi {
+  margin-right: 0.35em;
+}
+
+/* An ID has a direction of its own, so the side of its gap follows the page and not the ID. */
+[dir="rtl"] #topology-table td bdi {
+  margin-right: 0;
+  margin-left: 0.35em;
+}
+
+/* The label of a component, under its ID. */
+#topology-table th [lang="en"] {
+  color: var(--ink-muted);
+  font-weight: 400;
 }
 
 .record-badge {

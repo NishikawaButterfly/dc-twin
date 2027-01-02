@@ -1,5 +1,5 @@
 // The state of a design at a step of its result, and the layout of its drawing, without the
-// document. The Node tests load this module, and the page does not yet.
+// document. The page and the Node tests load this module.
 //
 // It gives data and the names of entries of the language files, and no text.
 
