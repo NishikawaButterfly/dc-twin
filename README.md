@@ -101,7 +101,7 @@ The redundancy state of a run (`two_n`, `single_path`, `supported`, `battery_bac
 
 [#115](https://github.com/NishikawaButterfly/dc-twin/issues/115) is to replace the state with the supply that a run observed, and to judge redundancy by simulating the failures that test it.
 
-Only the page has languages. The documents, the reports, the command line, and text from the server and from data stay in English: the sentence of each row in the table of events and alarms is one such text. In Arabic the page is laid out from right to left, and its drawing, timeline, bars, values, identifiers and hashes keep left to right; a name in the drawing reads in its own direction. The translations were written without a review by native speakers of each language. If a sentence is wrong or awkward, open an issue with the language, the English text and a better wording.
+Only the page has languages. The documents, the reports, the command line, and text from the server and from data stay in English: the sentence of each row in the table of events and alarms is one such text. In Arabic the page is laid out from right to left, and its drawing, timeline, bars, values, identifiers and hashes keep left to right; a state word in the drawing reads in its own direction. The translations were written without a review by native speakers of each language. If a sentence is wrong or awkward, open an issue with the language, the English text and a better wording.
 
 All public data is synthetic. The repository contains no customer topology, site identifiers, operational telemetry, or client-derived ratings, and every sample declares `data_classification: "synthetic"`. See [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md).
 

@@ -76,7 +76,7 @@ The same module gives the layout of a design: where the box of each component st
 When the drawing changes on purpose:
 
 1. Run `node tests/web/update-topology-layouts.js`. It writes the four layouts again. No test and no CI job runs it.
-2. Look at the new drawing of each design, or have another person look at it. While the page does not draw it, make a picture from the file: each line has an SVG path, and each box is 160 by 66. The tests check that no box is over a box and that no line goes through one. They cannot tell whether a drawing reads well.
+2. Look at the new drawing of each design, or have another person look at it. The browser job of CI uploads pictures of the page: one for each reference scenario, one of a design whose two paths share a bus, and one in each language. The tests check that no box is over a box and that no line goes through one. They cannot tell whether a drawing reads well.
 3. Write the new SHA-256 values into the test by hand: the four, and the fifth. The command does not write them. The failed tests show the new value of one of the four designs at a time, and the fifth. The fifth can change alone, when the change moves nothing in the four designs, or when the test generates other designs.
 
 ## Contracts and compatibility
