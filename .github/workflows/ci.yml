@@ -146,9 +146,9 @@ jobs:
           node --check web/app.js
           node --check web/i18n.js
           node --check web/topology.js
-      # The language logic without a document, each language file against the English one, and
-      # the state of each component against the one that the engine had.
-      - name: Test the language logic, the language files and the state of each component
+      # The language logic without a document, each language file against the English one, the
+      # state of each component against the one that the engine had, and the layout of a design.
+      - name: Test the language logic, the language files, and the state and layout of a design
         run: node --test "tests/web/*.test.js"
 
   browser:

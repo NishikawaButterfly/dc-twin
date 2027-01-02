@@ -55,7 +55,7 @@ Every sentence of the page is in `web/locales/en.json`, under a name that says w
 
 A sentence with a count has one entry for each plural form of the language, as `evidence.count#one` and `evidence.count#other`. A language file has exactly the forms that `Intl.PluralRules` names for it: one for Chinese, Thai and Japanese, three for Spanish and French, four for Polish and Russian, six for Arabic. An entry may read as the English one only when `tests/web/same-as-english.js` lists it, as an acronym, a unit or a name.
 
-The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, compares each language file with the English one, and compares the state that `web/topology.js` gives each component with the one that the engine had. The tests that open the page in Chromium are left out of `pytest`. To run them:
+The `node` commands above need Node 22 or newer. The last one runs the language logic of `web/i18n.js` without a document, compares each language file with the English one, compares the state that `web/topology.js` gives each component with the one that the engine had, and checks the layout that it gives a design. The tests that open the page in Chromium are left out of `pytest`. To run them:
 
 ```powershell
 uv sync --all-extras --group browser
@@ -68,6 +68,16 @@ uv run pytest -m browser
 `web/topology.js` gives the state of each component at a step, from a design and a result. It repeats a small part of the rules of the engine: what a failure, a maintenance and the start of a generator do. `tests/web/topology-cases.json` has what the engine gives at the steps of some runs and the state that it had there, and the Node tests compare the module with it. `python scripts/update_topology_cases.py` writes that file from the engine, and a test fails when it is not what the engine gives.
 
 When the engine or one of those runs changes on purpose, write the file again and run the Node tests. When they fail, correct the module, and not the file. The cases have to hold each kind of event: add a run to the script for a new one.
+
+### The layout of a design
+
+The same module gives the layout of a design: where the box of each component stands, and the path of the line of each connection. It measures nothing in the page, so a design has one layout in every browser. `tests/web/topology-layouts.json` has the layouts of the three reference designs and of one fixture, and `tests/web/topology-layout.test.js` has the SHA-256 of each of them. It also has a fifth value, the SHA-256 of the layouts of the 60 designs that it generates, because some rules of the layout move nothing in the four. A test fails when one of the five values changes.
+
+When the drawing changes on purpose:
+
+1. Run `node tests/web/update-topology-layouts.js`. It writes the four layouts again. No test and no CI job runs it.
+2. Look at the new drawing of each design, or have another person look at it. While the page does not draw it, make a picture from the file: each line has an SVG path, and each box is 160 by 66. The tests check that no box is over a box and that no line goes through one. They cannot tell whether a drawing reads well.
+3. Write the new SHA-256 values into the test by hand: the four, and the fifth. The command does not write them. The failed tests show the new value of one of the four designs at a time, and the fifth. The fifth can change alone, when the change moves nothing in the four designs, or when the test generates other designs.
 
 ## Contracts and compatibility
 
