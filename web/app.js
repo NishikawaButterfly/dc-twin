@@ -8,6 +8,7 @@ import {
   readStoredLanguage,
   storeLanguage,
 } from "./i18n.js";
+import { studyEndLook, studyEndOf, unitKind } from "./study-end.js";
 import { BOX, layout, stateAt } from "./topology.js";
 
 const API = Object.freeze({
@@ -90,6 +91,10 @@ const elements = {
   explainUnserved: document.querySelector("#explain-unserved"),
   explainRatio: document.querySelector("#explain-ratio"),
   explainRedundancy: document.querySelector("#explain-redundancy"),
+  studyEnd: document.querySelector("#study-end"),
+  studyEndSymbol: document.querySelector("#study-end-symbol"),
+  studyEndService: document.querySelector("#study-end-service"),
+  studyEndUnits: document.querySelector("#study-end-units"),
   timelineSlider: document.querySelector("#timeline-slider"),
   timelineOutput: document.querySelector("#timeline-output"),
   timelineState: document.querySelector("#timeline-state"),
@@ -879,6 +884,76 @@ function renderMetrics(result) {
   );
 }
 
+// The sentence of a UPS at the end of the study, by its kind.
+const UNIT_SENTENCES = {
+  stored: "study_end.ups.stored",
+  empty: "study_end.ups.empty",
+  discharging: "study_end.ups.discharging",
+  out: "study_end.ups.out",
+  out_empty: "study_end.ups.out_empty",
+};
+
+// Two decimals, as the rest of the page, and more where a figure above zero would read as zero.
+function decimalsFor(value) {
+  return value > 0 && value < 0.01 ? Math.ceil(-Math.log10(value)) + 1 : 2;
+}
+
+function exactPower(watts) {
+  const kilowatts = watts / 1_000;
+  return `${formatDecimal(kilowatts, decimalsFor(kilowatts))} kW`;
+}
+
+function exactEnergy(milliJoules) {
+  const kilowattHours = milliJoules / 3_600_000_000;
+  return `${formatDecimal(kilowattHours, decimalsFor(kilowattHours))} kWh`;
+}
+
+// The time that a battery lasts is never rounded up. Below one second it has decimals.
+function timeLeft(milliseconds) {
+  return milliseconds < 1_000
+    ? `${formatDecimal(milliseconds / 1_000, 3)} s`
+    : formatDuration(Math.floor(milliseconds / 1_000));
+}
+
+// The state that the study leaves, from the figures of the result. A result of an older engine
+// has no entry and no block. An entry in another form shows the words of the server.
+function renderStudyEnd(result) {
+  const entry = result.explanations.end_of_study;
+  const figures = studyEndOf(entry);
+  const words = isRecord(entry) ? asText(entry.summary) : "";
+  const look = STATUS_KINDS[figures === null ? "idle" : studyEndLook(figures)];
+  const units = figures === null ? [] : figures.units;
+  elements.studyEnd.hidden = figures === null && !words;
+  elements.studyEnd.className = `status-panel study-end ${look.className}`.trim();
+  elements.studyEndSymbol.textContent = look.symbol;
+  elements.studyEndUnits.hidden = units.length === 0;
+  elements.studyEndUnits.replaceChildren(
+    ...units.map((unit) => {
+      const item = document.createElement("li");
+      item.textContent = t(UNIT_SENTENCES[unitKind(unit)], {
+        ups: unit.id,
+        energy: exactEnergy(unit.energyMj),
+        power: exactPower(unit.batteryW),
+        time: unit.remainingMs === null ? "" : timeLeft(unit.remainingMs),
+      });
+      return item;
+    }),
+  );
+  if (figures === null) {
+    showReceived(elements.studyEndService, words, "en");
+  } else if (figures.unservedW === 0) {
+    showOwn(elements.studyEndService, t("study_end.served"));
+  } else {
+    showOwn(
+      elements.studyEndService,
+      t("study_end.unserved", {
+        unserved: exactPower(figures.unservedW),
+        demanded: exactPower(figures.demandW),
+      }),
+    );
+  }
+}
+
 function renderProvenance(result) {
   const missing = t("value.not_reported");
   setText(elements.provenanceRun, result.runId, missing);
@@ -906,6 +981,7 @@ function scenarioName(result) {
 function renderResultView() {
   const result = state.normalizedResult;
   renderMetrics(result);
+  renderStudyEnd(result);
   renderProvenance(result);
 
   elements.resultSummary.textContent = [
@@ -1596,6 +1672,8 @@ function appendRowHeader(row, value) {
 function renderEvidence(result, selectedTimelineEntry) {
   const records = normalizeEvidence(result);
   const selectedTime = asNumber(timeFromRecord(selectedTimelineEntry));
+  // No step starts at the end of the study, so nothing is still to come at the last step.
+  const isLastStep = state.timelineIndex >= result.timeline.length - 1;
   elements.evidenceBody.replaceChildren();
   elements.evidenceCount.textContent = translator.plural("evidence.count", records.length);
   elements.evidenceEmpty.hidden = records.length !== 0;
@@ -1604,7 +1682,7 @@ function renderEvidence(result, selectedTimelineEntry) {
     const row = document.createElement("tr");
     const recordTime = asNumber(record.time);
     if (selectedTime !== null && recordTime !== null) {
-      if (recordTime > selectedTime) {
+      if (recordTime > selectedTime && !isLastStep) {
         row.classList.add("is-future");
       } else if (Math.abs(recordTime - selectedTime) < 0.000001) {
         row.classList.add("is-current");

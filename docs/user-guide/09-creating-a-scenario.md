@@ -82,7 +82,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-73de9a610e43d24f", "metric_differences": {}, "right_run_id": "run-a351571bc96cea6c", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
 ```
 
 Every metric, alarm and event is identical. What changed is the output size:
@@ -158,7 +158,7 @@ dc-twin validate-scenario guide-2n.snapshot.json maint-overlap.scenario.json
 ```
 
 ```json
-{"dry_run": {"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "result_bytes": 1962974, "run_id": "run-b92bbdfef063c9e3", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
+{"dry_run": {"computation_hash": "91ae233cb677abfef347688c66fd0f5838548c94278847c33c5ea8464bfe1792", "result_bytes": 1963720, "run_id": "run-91ae233cb677abfe", "timeline_segments": 600, "transitions": 6}, "hash": "da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3", "scenario_id": "GUIDE-2N-MAINT-OVERLAP", "valid": true}
 ```
 
 The `hash` is the SHA-256 of the canonical scenario JSON, and it appears

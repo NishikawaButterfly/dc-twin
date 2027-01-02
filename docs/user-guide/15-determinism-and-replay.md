@@ -59,7 +59,7 @@ dc-twin compare results/a.json results/b.json
 ```
 
 ```json
-{"left_run_id": "run-eec3f5e4a5345b79", "right_run_id": "run-eec3f5e4a5345b79", "same_computation": true, "metric_differences": {}}
+{"left_run_id": "run-73de9a610e43d24f", "right_run_id": "run-73de9a610e43d24f", "same_computation": true, "metric_differences": {}}
 ```
 
 ## Verifying a replay
@@ -71,7 +71,7 @@ dc-twin replay guide-2n.snapshot.json feed-loss-2n.scenario.json results/a.json
 ```
 
 ```json
-{"actual_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "content_identical": true, "differences": {}, "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": true, "replay_run_id": "run-eec3f5e4a5345b79", "verdict": "reproduced"}
+{"actual_computation_hash": "73de9a610e43d24ff98512104f4a948be773a2bec3bd46d15145fd775452fc1e", "content_identical": true, "differences": {}, "expected_computation_hash": "73de9a610e43d24ff98512104f4a948be773a2bec3bd46d15145fd775452fc1e", "matches": true, "replay_run_id": "run-73de9a610e43d24f", "verdict": "reproduced"}
 ```
 
 Exit code 0. When the stored result is not reproduced, the verdict says why.
@@ -79,7 +79,7 @@ Here the same result is replayed with `feed-loss-2n-at-60001.scenario.json`,
 where the feed is lost one millisecond later:
 
 ```json
-{"actual_computation_hash": "31c0d023a4623fe5169cc99ee2b343d341d0e81287225fdd43c77d29f10090dc", "content_identical": false, "differences": {"scenario_hash": {"actual": "2bb6ceabba53d9acba1017260387aa490ae30b11616ce650084a8788da2e345d", "expected": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad"}}, "expected_computation_hash": "eec3f5e4a5345b7903c2684640f032e73cf48fb7196816e1a65d1cd0324e5608", "matches": false, "replay_run_id": "run-31c0d023a4623fe5", "verdict": "inputs_changed"}
+{"actual_computation_hash": "f34ab8da64ce08b0ddb400b71d6f46e55cf87b12ebf73bbc06ceffc59cfcd5d6", "content_identical": false, "differences": {"scenario_hash": {"actual": "2bb6ceabba53d9acba1017260387aa490ae30b11616ce650084a8788da2e345d", "expected": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad"}}, "expected_computation_hash": "73de9a610e43d24ff98512104f4a948be773a2bec3bd46d15145fd775452fc1e", "matches": false, "replay_run_id": "run-f34ab8da64ce08b0", "verdict": "inputs_changed"}
 ```
 
 The verdict is the first of these that applies:
@@ -106,7 +106,7 @@ original record.
 
 The bundled fixtures verify identically across interfaces. Running
 `REF-DC-2N-001` through the CLI and through the API both yield
-`08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62`.
+`d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912`.
 
 ## Proving the hash moves
 
@@ -121,10 +121,10 @@ and
 Move the utility failure from 60,000 ms to 60,001 ms.
 
 ```json
-{"computation_hash": "31c0d023a4623fe5169cc99ee2b343d341d0e81287225fdd43c77d29f10090dc", "run_id": "run-31c0d023a4623fe5"}
+{"computation_hash": "f34ab8da64ce08b0ddb400b71d6f46e55cf87b12ebf73bbc06ceffc59cfcd5d6", "run_id": "run-f34ab8da64ce08b0"}
 ```
 
-Base hash `eec3f5e4…`, new hash `31c0d023…`. One millisecond, an entirely
+Base hash `73de9a61…`, new hash `f34ab8da…`. One millisecond, an entirely
 different fingerprint. That is the collision resistance of SHA-256 doing its
 job: there is no such thing as a "close" hash.
 
@@ -133,7 +133,7 @@ job: there is no such thing as a "close" hash.
 Change `resolution_ms` from 1,000 to 2,000 and nothing else.
 
 ```json
-{"computation_hash": "eb4c94f86e29f82056ba08279c97f9035cfa641155c3ffce3b26daf86b77d63e", "run_id": "run-eb4c94f86e29f820"}
+{"computation_hash": "a351571bc96cea6cb201fdc3ba4b63ddd57e7d6eabbed479b999a21ba088ed6c", "run_id": "run-a351571bc96cea6c"}
 ```
 
 Now compare:
@@ -143,7 +143,7 @@ dc-twin compare results/2n-res1000.json results/2n-res2000.json
 ```
 
 ```json
-{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-eec3f5e4a5345b79", "metric_differences": {}, "right_run_id": "run-eb4c94f86e29f820", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
+{"alarm_differences": {"left": [], "right": []}, "differences": {"scenario_hash": {"left": "4a76fd6e5a248e862e6c0127642a4b35f8e0d465f45301db5c6665b86cb8b7ad", "right": "c7093b0d6c5f4cc3f5a3da9d32d35cf34d84aed7f89ef44aa5e0bf7493a16751"}}, "differs_in": ["scenario_hash", "telemetry", "timeline"], "first_timeline_difference": null, "left_run_id": "run-73de9a610e43d24f", "metric_differences": {}, "right_run_id": "run-a351571bc96cea6c", "same_computation": false, "timeline_segments": {"left": 600, "right": 300}, "transition_differences": {"left": [], "right": []}}
 ```
 
 **Every metric is identical and the hash is different.** This is the single most
@@ -283,10 +283,10 @@ inputs. That is a genuinely valuable property and it is the only one on offer.
 When you quote a run, record all four identifiers. They fit on one line:
 
 ```text
-engine 2.0.0-dev.4
+engine 2.0.0-dev.5
 snapshot_hash    bc70c2bd5857445d97ed979446de73bf1033c358cf7188826a3c1c075cfcdeb3
 scenario_hash    da0c3b24bfd8e28a975b7150e925241952b7d4c15696a8e0f43add2c933aa2c3
-computation_hash b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5
+computation_hash 91ae233cb677abfef347688c66fd0f5838548c94278847c33c5ea8464bfe1792
 ```
 
 With those, anyone holding the same two input files and that engine can

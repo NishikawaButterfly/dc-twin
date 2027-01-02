@@ -128,6 +128,15 @@
   "kpi.redundancy.context": "État du scénario, pas une certification",
   "kpi.redundancy.explanation": "L’état de redondance résume les voies d’alimentation indépendantes modélisées au cours de ce scénario synthétique. Il ne certifie pas l’installation physique.",
 
+  "study_end.title": "À la fin du scénario",
+  "study_end.served": "Dans l’état laissé par le scénario, toute la charge est alimentée.",
+  "study_end.unserved": "Dans l’état laissé par le scénario, la charge non alimentée serait de {unserved} sur {demanded}. Les indicateurs s’arrêtent à cet instant et ne la prennent pas en compte.",
+  "study_end.ups.stored": "{ups} : {energy} d’énergie stockée.",
+  "study_end.ups.empty": "{ups} : énergie stockée épuisée.",
+  "study_end.ups.discharging": "{ups} : {energy} d’énergie stockée. L’ASI fournit {power} sur batterie, avec une autonomie de {time} à cette puissance.",
+  "study_end.ups.out": "{ups} : hors service. L’ASI ne peut pas utiliser l’énergie qu’elle stocke : {energy}.",
+  "study_end.ups.out_empty": "{ups} : hors service, énergie stockée épuisée.",
+
   "timeline.kicker": "Rejeu déterministe",
   "timeline.title": "Position dans la chronologie",
   "timeline.slider.label": "Étape de la chronologie de la simulation",

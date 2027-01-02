@@ -79,6 +79,7 @@ python scripts/check_reference_results.py
 python -m unittest discover -s tests -v
 node --check web/app.js
 node --check web/i18n.js
+node --check web/study-end.js
 node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```

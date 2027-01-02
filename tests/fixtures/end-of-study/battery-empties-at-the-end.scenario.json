@@ -1,0 +1,19 @@
+{
+  "schema_id": "dc-twin.scenario",
+  "schema_version": "1.0.0",
+  "scenario_id": "battery-empties-at-the-end",
+  "label": "Utility A loss whose battery empties at the instant at which the study ends",
+  "snapshot_id": "reference-2n",
+  "horizon_ms": 600000,
+  "resolution_ms": 60000,
+  "data_classification": "synthetic",
+  "events": [
+    {
+      "id": "fail-utility-a",
+      "time_ms": 60000,
+      "kind": "component_failure",
+      "component_id": "utility-a",
+      "status": "failed"
+    }
+  ]
+}

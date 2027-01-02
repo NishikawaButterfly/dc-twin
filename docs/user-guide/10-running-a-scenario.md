@@ -31,7 +31,7 @@ dc-twin --version
 ```
 
 ```text
-dc-twin 0.3.0.dev0 (engine 2.0.0-dev.4)
+dc-twin 0.3.0.dev0 (engine 2.0.0-dev.5)
 ```
 
 Then validate a bundled design:
@@ -89,7 +89,7 @@ place — so an interrupted run never leaves a half-written result.
 The success line carries the three things you will want:
 
 ```json
-{"computation_hash": "b92bbdfef063c9e32c786a1c431d74e97dc5f935329fd05220a479b3c73cd4d5", "output": "...\\results\\maint.json", "run_id": "run-b92bbdfef063c9e3"}
+{"computation_hash": "91ae233cb677abfef347688c66fd0f5838548c94278847c33c5ea8464bfe1792", "output": "...\\results\\maint.json", "run_id": "run-91ae233cb677abfe"}
 ```
 
 The `run_id` is content-addressed: `run-` plus the first 16 hex characters of
@@ -167,8 +167,8 @@ safety, control, or certification.
 Running `REF-DC-2N-001` returns the complete result envelope:
 
 ```text
-  run_id            run-08d7b363191f52c3
-  computation_hash  08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62
+  run_id            run-d4566d6664b4ecfd
+  computation_hash  d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912
 ```
 
 That is character for character the hash the CLI produces for the same fixture.
@@ -181,7 +181,7 @@ credentials.
 **Replay.** `POST /api/v1/runs/{run_id}/replay` runs it again and compares:
 
 ```json
-{"run_id": "run-08d7b363191f52c3", "verdict": "reproduced", "matches": true, "content_identical": true, "differences": {}, "expected_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "actual_computation_hash": "08d7b363191f52c39cc81eec6a9ae3d4d8a767ed840f6e5f7995220d027aef62", "replay_run_id": "run-08d7b363191f52c3"}
+{"run_id": "run-d4566d6664b4ecfd", "verdict": "reproduced", "matches": true, "content_identical": true, "differences": {}, "expected_computation_hash": "d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912", "actual_computation_hash": "d4566d6664b4ecfda981065f00b90c81f48f93238aee20d254b4d2fca02e3912", "replay_run_id": "run-d4566d6664b4ecfd"}
 ```
 
 **Telemetry.** `GET /api/v1/runs/{run_id}/telemetry.csv` is the only export
@@ -217,8 +217,8 @@ curl http://127.0.0.1:8099/health/ready
 ```
 
 ```json
-{"status": "live", "engine_version": "2.0.0-dev.4"}
-{"status": "ready", "engine_version": "2.0.0-dev.4"}
+{"status": "live", "engine_version": "2.0.0-dev.5"}
+{"status": "ready", "engine_version": "2.0.0-dev.5"}
 ```
 
 `/health/live` is process-level and does not test the database. `/health/ready`

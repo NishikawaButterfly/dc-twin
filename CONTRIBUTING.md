@@ -39,6 +39,7 @@ python scripts/check_versions.py dist\*.whl
 pip-audit
 node --check web/app.js
 node --check web/i18n.js
+node --check web/study-end.js
 node --check web/topology.js
 node --test "tests/web/*.test.js"
 ```

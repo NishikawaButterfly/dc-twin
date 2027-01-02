@@ -120,6 +120,15 @@
   "kpi.redundancy.context": "シナリオ内の状態であり、認証ではありません",
   "kpi.redundancy.explanation": "冗長状態は、合成データによるこのシナリオの間に、モデル上で独立して給電できる経路の状況を要約したものです。実設備を認証するものではありません。",
 
+  "study_end.title": "シナリオ終了時の状態",
+  "study_end.served": "シナリオ終了時の状態では、負荷の全量に給電できます。",
+  "study_end.unserved": "シナリオ終了時の状態では、未給電負荷が生じます（需要 {demanded}、未給電 {unserved}）。指標はこの時点までの集計で、この未給電分を含みません。",
+  "study_end.ups.stored": "{ups}：蓄電池残量 {energy}。",
+  "study_end.ups.empty": "{ups}：蓄電池残量なし。",
+  "study_end.ups.discharging": "{ups}：蓄電池残量 {energy}。蓄電池から給電しています（電力 {power}、この電力での給電可能時間 {time}）。",
+  "study_end.ups.out": "{ups}：故障または保守中。蓄電池残量（{energy}）は使用できません。",
+  "study_end.ups.out_empty": "{ups}：故障または保守中。蓄電池残量なし。",
+
   "timeline.kicker": "決定論的リプレイ",
   "timeline.title": "タイムライン上の位置",
   "timeline.slider.label": "タイムラインのステップ",

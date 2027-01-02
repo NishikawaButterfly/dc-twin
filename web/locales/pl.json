@@ -132,6 +132,15 @@
   "kpi.redundancy.context": "Stan w scenariuszu, nie certyfikacja",
   "kpi.redundancy.explanation": "Stan redundancji podsumowuje modelowane niezależne tory zasilające odbiory w tym syntetycznym scenariuszu. Nie stanowi certyfikacji fizycznej instalacji.",
 
+  "study_end.title": "Stan na koniec scenariusza",
+  "study_end.served": "W stanie, który pozostaje po zakończeniu scenariusza, zasilane jest całe obciążenie.",
+  "study_end.unserved": "W stanie, który pozostaje po zakończeniu scenariusza, obciążenie niezasilane wynosiłoby {unserved} przy zapotrzebowaniu {demanded}. Wskaźniki obejmują czas tylko do końca scenariusza i nie uwzględniają tego obciążenia.",
+  "study_end.ups.stored": "{ups}: {energy} zmagazynowanej energii.",
+  "study_end.ups.empty": "{ups}: nie ma już zmagazynowanej energii.",
+  "study_end.ups.discharging": "{ups}: {energy} zmagazynowanej energii. UPS dostarcza {power} z baterii. Czas podtrzymania przy tej mocy: {time}.",
+  "study_end.ups.out": "{ups}: nie jest w eksploatacji. Nie może wykorzystać zmagazynowanej energii ({energy}).",
+  "study_end.ups.out_empty": "{ups}: nie jest w eksploatacji i nie ma już zmagazynowanej energii.",
+
   "timeline.kicker": "Powtórzenie deterministyczne",
   "timeline.title": "Położenie na osi czasu",
   "timeline.slider.label": "Krok na osi czasu symulacji",
