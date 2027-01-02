@@ -1549,28 +1549,33 @@ function renderUps(entry) {
   );
 }
 
+// The class of a record of the table: for an event by its kind, and for an alarm by its severity.
+// Each value of the result contract is here, those without a mark of their own too.
+const RECORD_CLASSES = {
+  transition: new Map([
+    ["system_initialization", "transition"],
+    ["component_failure", "transition"],
+    ["component_restore", "cleared"],
+    ["maintenance_start", "critical"],
+    ["maintenance_end", "cleared"],
+    ["generator_running", "transition"],
+    ["generator_start_failure", "transition"],
+    ["atomic_transfer", "warning"],
+    ["load_step", "transition"],
+    ["ups_low_energy", "transition"],
+    ["ups_depleted", "transition"],
+  ]),
+  alarm: new Map([
+    ["info", "info"],
+    ["warning", "warning"],
+    ["critical", "critical"],
+  ]),
+};
+
+// A value that the contract does not know has the neutral class, whatever words it holds.
 function recordStatusClass(status, kind) {
-  const found = stateKind(status);
-  if (found === "available") {
-    return "ok";
-  }
-  if (found === "constrained") {
-    return "warning";
-  }
-  if (found === "unavailable") {
-    return "critical";
-  }
-  const text = asText(status).toLowerCase();
-  if (text.includes("critical") || text.includes("error")) {
-    return "critical";
-  }
-  if (text.includes("warn")) {
-    return "warning";
-  }
-  if (text.includes("clear") || text.includes("restore")) {
-    return "cleared";
-  }
-  return kind === "transition" ? "transition" : "info";
+  const neutral = kind === "transition" ? "transition" : "info";
+  return RECORD_CLASSES[kind]?.get(status) ?? neutral;
 }
 
 // The transitions and the alarms of a result in the order of their times. A field that the
