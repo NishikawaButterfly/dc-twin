@@ -142,7 +142,7 @@ class PageSentenceTests(unittest.TestCase):
     def test_no_english_sentence_is_written_in_the_page_or_in_its_scripts(self) -> None:
         sources = {
             name: " ".join((WEB / name).read_text(encoding="utf-8").split())
-            for name in ("index.html", "app.js", "i18n.js")
+            for name in ("index.html", "app.js", "i18n.js", "topology.js")
         }
         written = []
         for key, value in english().items():
@@ -155,7 +155,7 @@ class PageSentenceTests(unittest.TestCase):
 
     def test_scripts_hold_no_sentence_but_the_listed_one(self) -> None:
         found = []
-        for name in ("app.js", "i18n.js"):
+        for name in ("app.js", "i18n.js", "topology.js"):
             script = (WEB / name).read_text(encoding="utf-8")
             for token in LITERAL_OR_COMMENT.findall(script):
                 if token.startswith(("//", "/*")):
@@ -180,7 +180,7 @@ class PageSentenceTests(unittest.TestCase):
         self.assertEqual(words, ["No", "answer", "from", "yet"])
 
     def test_scripts_write_text_and_never_markup(self) -> None:
-        for name in ("app.js", "i18n.js"):
+        for name in ("app.js", "i18n.js", "topology.js"):
             script = (WEB / name).read_text(encoding="utf-8")
             for writer in MARKUP_WRITERS:
                 with self.subTest(script=name, writer=writer):
@@ -235,6 +235,19 @@ class PageSentenceTests(unittest.TestCase):
         loops = re.findall(r"^for code in ([^;\n]*); do$", check, flags=re.MULTILINE)
         self.assertEqual(len(loops), 1)
         self.assertEqual(loops[0].split(), re.findall(r'\{ code: "([A-Za-z-]+)"', logic))
+
+    def test_each_script_is_named_where_the_scripts_are_checked_one_by_one(self) -> None:
+        names = sorted(path.name for path in WEB.glob("*.js"))
+        self.assertIn("app.js", names)
+        for document in (".github/workflows/ci.yml", "CONTRIBUTING.md", "README.md"):
+            text = (ROOT / document).read_text(encoding="utf-8")
+            with self.subTest(document=document):
+                self.assertEqual(sorted(re.findall(r"node --check web/(\S+)", text)), names)
+        # app.js is the script that the page itself asks for.
+        check = (ROOT / ".github" / "try-package.sh").read_text(encoding="utf-8")
+        loops = re.findall(r"^for module in ([^;\n]*); do$", check, flags=re.MULTILINE)
+        self.assertEqual(len(loops), 1)
+        self.assertEqual(sorted([*loops[0].split(), "app.js"]), names)
 
     def test_rule_without_italics_names_each_script_that_has_none(self) -> None:
         styles = (WEB / "styles.css").read_text(encoding="utf-8")
@@ -326,10 +339,12 @@ class PageServingTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error_code"], "api.route_not_found")
 
-    def test_module_of_the_language_logic_is_served_as_a_script(self) -> None:
-        response = self.client.get("/i18n.js")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("javascript", response.headers["content-type"])
+    def test_each_module_of_the_page_is_served_as_a_script(self) -> None:
+        for name in ("i18n.js", "topology.js"):
+            with self.subTest(script=name):
+                response = self.client.get(f"/{name}")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("javascript", response.headers["content-type"])
 
     def test_content_security_policy_is_the_one_before_the_languages(self) -> None:
         for path in ("/", "/app.js", "/locales/en.json", "/api/v1/reference-scenarios"):

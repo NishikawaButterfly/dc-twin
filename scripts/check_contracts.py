@@ -33,6 +33,9 @@ NOT_DOCUMENTS = frozenset(
         "examples/synthetic/expected/reference-metrics.json",
         # The command that wrote each legacy result, and the SHA-256 of the result.
         "tests/fixtures/legacy/manifest.json",
+        # The states of the engine that the tests of the page compare with, which
+        # scripts/update_topology_cases.py writes.
+        "tests/web/topology-cases.json",
     }
 )
 MAXIMUM_ERRORS_SHOWN = 5
