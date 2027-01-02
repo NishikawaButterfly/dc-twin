@@ -1,0 +1,123 @@
+{
+  "description": "The layouts that web/topology.js gives for four designs, written by tests/web/update-topology-layouts.js. tests/web/topology-layout.test.js reads it.",
+  "layouts": {
+    "examples/synthetic/reference-2n.snapshot.json": {
+      "width": 728,
+      "height": 754,
+      "boxes": [
+        {"id":"generator-a","x":14,"y":14},
+        {"id":"utility-a","x":194,"y":14},
+        {"id":"generator-b","x":374,"y":14},
+        {"id":"utility-b","x":554,"y":14},
+        {"id":"ats-a","x":104,"y":116},
+        {"id":"ats-b","x":464,"y":116},
+        {"id":"transformer-a","x":104,"y":218},
+        {"id":"transformer-b","x":464,"y":218},
+        {"id":"switchgear-a","x":104,"y":320},
+        {"id":"switchgear-b","x":464,"y":320},
+        {"id":"ups-a","x":104,"y":422},
+        {"id":"ups-b","x":464,"y":422},
+        {"id":"pdu-a","x":104,"y":524},
+        {"id":"pdu-b","x":464,"y":524},
+        {"id":"it-load-1","x":194,"y":674},
+        {"id":"it-load-2","x":374,"y":674}
+      ],
+      "lines": [
+        {"id":"ats-a-to-transformer-a","d":"M184 182V218"},
+        {"id":"ats-b-to-transformer-b","d":"M544 182V218"},
+        {"id":"generator-a-to-ats-a","d":"M94 80V98H176V116"},
+        {"id":"generator-b-to-ats-b","d":"M454 80V98H536V116"},
+        {"id":"pdu-a-to-load-1-normal","d":"M160 590V638H250V674"},
+        {"id":"pdu-a-to-load-1-transfer","d":"M176 590V626H266V674"},
+        {"id":"pdu-a-to-load-2-normal","d":"M192 590V614H430V674"},
+        {"id":"pdu-a-to-load-2-transfer","d":"M208 590V602H446V674"},
+        {"id":"pdu-b-to-load-1-normal","d":"M520 590V626H282V674"},
+        {"id":"pdu-b-to-load-1-transfer","d":"M536 590V638H298V674"},
+        {"id":"pdu-b-to-load-2-normal","d":"M552 590V650H462V674"},
+        {"id":"pdu-b-to-load-2-transfer","d":"M568 590V662H478V674"},
+        {"id":"switchgear-a-to-ups-a","d":"M184 386V422"},
+        {"id":"switchgear-b-to-ups-b","d":"M544 386V422"},
+        {"id":"transformer-a-to-switchgear-a","d":"M184 284V320"},
+        {"id":"transformer-b-to-switchgear-b","d":"M544 284V320"},
+        {"id":"ups-a-to-pdu-a","d":"M184 488V524"},
+        {"id":"ups-b-to-pdu-b","d":"M544 488V524"},
+        {"id":"utility-a-to-ats-a","d":"M274 80V98H192V116"},
+        {"id":"utility-b-to-ats-b","d":"M634 80V98H552V116"}
+      ]
+    },
+    "examples/synthetic/reference-n-plus-1.snapshot.json": {
+      "width": 548,
+      "height": 604,
+      "boxes": [
+        {"id":"utility-r","x":194,"y":14},
+        {"id":"switchgear-r-in","x":194,"y":116},
+        {"id":"ups-r1","x":14,"y":218},
+        {"id":"ups-r2","x":194,"y":218},
+        {"id":"ups-r3","x":374,"y":218},
+        {"id":"switchgear-r-out","x":194,"y":320},
+        {"id":"pdu-r","x":194,"y":422},
+        {"id":"it-load-r1","x":104,"y":524},
+        {"id":"it-load-r2","x":284,"y":524}
+      ],
+      "lines": [
+        {"id":"pdu-r-to-it-load-r1","d":"M266 488V506H184V524"},
+        {"id":"pdu-r-to-it-load-r2","d":"M282 488V506H364V524"},
+        {"id":"switchgear-r-in-to-ups-r1","d":"M258 182V200H94V218"},
+        {"id":"switchgear-r-in-to-ups-r2","d":"M274 182V218"},
+        {"id":"switchgear-r-in-to-ups-r3","d":"M290 182V200H454V218"},
+        {"id":"switchgear-r-out-to-pdu-r","d":"M274 386V422"},
+        {"id":"ups-r1-to-switchgear-r-out","d":"M94 284V302H258V320"},
+        {"id":"ups-r2-to-switchgear-r-out","d":"M274 284V320"},
+        {"id":"ups-r3-to-switchgear-r-out","d":"M454 284V302H290V320"},
+        {"id":"utility-r-to-switchgear-r-in","d":"M274 80V116"}
+      ]
+    },
+    "examples/synthetic/reference-n.snapshot.json": {
+      "width": 188,
+      "height": 604,
+      "boxes": [
+        {"id":"utility-n","x":14,"y":14},
+        {"id":"transformer-n","x":14,"y":116},
+        {"id":"switchgear-n","x":14,"y":218},
+        {"id":"ups-n","x":14,"y":320},
+        {"id":"pdu-n","x":14,"y":422},
+        {"id":"it-load-n","x":14,"y":524}
+      ],
+      "lines": [
+        {"id":"pdu-n-to-it-load-n","d":"M94 488V524"},
+        {"id":"switchgear-n-to-ups-n","d":"M94 284V320"},
+        {"id":"transformer-n-to-switchgear-n","d":"M94 182V218"},
+        {"id":"ups-n-to-pdu-n","d":"M94 386V422"},
+        {"id":"utility-n-to-transformer-n","d":"M94 80V116"}
+      ]
+    },
+    "tests/fixtures/legacy/proof-independent.snapshot.json": {
+      "width": 368,
+      "height": 502,
+      "boxes": [
+        {"id":"utility-a","x":14,"y":14},
+        {"id":"utility-b","x":194,"y":14},
+        {"id":"board-a","x":14,"y":116},
+        {"id":"board-b","x":194,"y":116},
+        {"id":"ups-a","x":14,"y":218},
+        {"id":"ups-b","x":194,"y":218},
+        {"id":"pdu-a","x":14,"y":320},
+        {"id":"pdu-b","x":194,"y":320},
+        {"id":"it-hall","x":14,"y":422},
+        {"id":"office","x":194,"y":422}
+      ],
+      "lines": [
+        {"id":"board-a-to-ups-a","d":"M94 182V218"},
+        {"id":"board-b-to-ups-b","d":"M274 182V218"},
+        {"id":"pdu-a-to-it-hall","d":"M86 386V422"},
+        {"id":"pdu-a-to-office","d":"M102 386V398H274V422"},
+        {"id":"pdu-b-to-it-hall","d":"M266 386V410H102V422"},
+        {"id":"pdu-b-to-office","d":"M282 386V422"},
+        {"id":"ups-a-to-pdu-a","d":"M94 284V320"},
+        {"id":"ups-b-to-pdu-b","d":"M274 284V320"},
+        {"id":"utility-a-to-board-a","d":"M94 80V116"},
+        {"id":"utility-b-to-board-b","d":"M274 80V116"}
+      ]
+    }
+  }
+}
