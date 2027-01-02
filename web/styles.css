@@ -45,6 +45,16 @@
   --label-case: none;
 }
 
+/* Japanese and Chinese share characters and draw them in different shapes: each has its fonts.
+   The Japanese ones come first: the font of a system in Chinese would draw them in its shapes. */
+:root:lang(ja) {
+  --font-sans:
+    "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", Inter,
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --tracking: 0;
+  --label-case: none;
+}
+
 :root:lang(ar) {
   --font-sans:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Geeza Pro",
@@ -73,7 +83,7 @@
 }
 
 /* These scripts have no italics. */
-:is(:lang(ar), :lang(hi), :lang(th), :lang(zh-Hans)) :is(i, em, cite, dfn, var, address) {
+:is(:lang(ar), :lang(hi), :lang(th), :lang(zh-Hans), :lang(ja)) :is(i, em, cite, dfn, var, address) {
   font-style: normal;
 }
 
